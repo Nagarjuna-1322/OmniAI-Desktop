@@ -1,6 +1,8 @@
-# OmniAI Desktop · 0.1.0
+# OmniAI Desktop · 0.2.0
 
-Press **Ctrl + Shift + Space**, ask a question, then press again. A corner panel displays the answer. The app runs in the tray and connects to a Supabase backend or an n8n server. You can close your browser after setup. No provider credentials are included.
+Press **Ctrl + Shift + Space**, ask a question, then press again. A corner panel displays the answer. The app runs in the tray and connects directly to an AI provider, Supabase or n8n. You can close your browser after setup. No provider credentials are included.
+
+**Personal setup** — install the Windows preview or build from source. In Settings choose Groq or OpenAI with a personal key. Enter your provider API key, plus a Tavily key for web research. Save connection checks the AI provider's model listing. No Supabase access token or local n8n server is required in this mode. Provider usage can incur charges. Secrets go in the OS credential vault. Both personal modes share the same Tavily key. Forget each provider key separately. Choose OpenAI for screenshots. A successful connection check cannot verify transcription or model quota.
 
 **Hosted setup:** See [CLOUD.md](CLOUD.md) for the deployed Supabase connection. You can skip the local n8n setup below when using direct cloud mode.
 
@@ -34,7 +36,7 @@ Check both production URLs. They should end in `/webhook/omniai/listen` and `/we
 ## 3. Start the app
 
 1. On x64 Windows 10/11 with WebView2 Runtime, run OmniAI-Setup-x64.exe, then launch OmniAI from Start. This is an unsigned preview build. If your organization requires trusted signatures, build and sign it with your own release process.
-2. In Settings use **http://127.0.0.1:5678/webhook/omniai/** or the HTTPS equivalent provided by your operator. Paste only the **OmniAI Access** value in Access token. Choose a shortcut and save. A blank token reuses the vault entry for that URL.
+2. In Settings choose Custom n8n server and use **http://127.0.0.1:5678/webhook/omniai/** or the HTTPS equivalent provided by your operator. Paste only the **OmniAI Access** value in Access token. Choose a shortcut and save. A blank token reuses the vault entry for that URL.
 3. Click **Ask by voice** once and grant microphone access. Ask “Explain a Python class in two sentences.” In Toggle mode press the shortcut or square to finish. Hold mode records until release. Auto mode stops after about 1.45 seconds of quiet. Recordings stop at 60 seconds. X cancels the display and stops capture. A request already sent may still run and be billed.
 4. Ask “What changed in Python this week?” to trigger web retrieval. Try “Deep research, compare React and Vue for a student project.” Check the references. Only clicking a reference opens your default browser.
 5. Ask a follow-up with the shortcut. The plus button starts a new session. Dismissing the overlay preserves the session. Use the tray icon for Settings or Quit.

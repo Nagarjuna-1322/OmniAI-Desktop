@@ -82,33 +82,130 @@ fn endpoint(base: &str) -> Result<Url> {
 fn vault(url: &Url) -> Result<keyring::Entry> {
     keyring::Entry::new("dev.omniai.voice", url.as_str()).map_err(err)
 }
+fn personal(base: &str) -> bool {
+    matches!(base, "groq" | "openai")
+}
+fn entry_for(base: &str) -> Result<keyring::Entry> {
+    if personal(base) || base == "tavily" {
+        keyring::Entry::new("dev.omniai.voice.provider", base).map_err(err)
+    } else {
+        vault(&endpoint(base)?)
+    }
+}
+fn api(base: &str) -> Result<&'static str> {
+    match base {
+        "groq" => Ok("https://api.groq.com/openai/v1"),
+        "openai" => Ok("https://api.openai.com/v1"),
+        _ => Err("Choose an AI provider".into()),
+    }
+}
+fn http() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(90))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(err)
+}
+async fn response(req: reqwest::RequestBuilder) -> Result<Value> {
+    let res = req
+        .send()
+        .await
+        .map_err(|_| "Connection failed. Check the server address and network.")?;
+    if !res.status().is_success() {
+        return Err(match res.status().as_u16() {
+            401 | 403 => "Access denied. Check the key for the selected service.",
+            422 => "This model cannot process screen context. Try copied text.",
+            429 => "Usage limit reached. Check provider quota or retry later.",
+            503 => "The server needs provider credentials. Check Supabase Secrets.",
+            502 => "Upstream request failed. Check model availability, provider keys and credit.",
+            _ => "Request failed. Check server address, model and workflow configuration.",
+        }
+        .into());
+    }
+    res.json()
+        .await
+        .map_err(|_| "Expected a JSON response.".into())
+}
 #[tauri::command]
 async fn credentials(base: String, token: String, forget: bool) -> Result<()> {
-    let entry = vault(&endpoint(&base)?)?;
+    let entry = entry_for(&base)?;
     if forget {
-        return entry.delete_credential().map_err(err);
+        return match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(err(e)),
+        };
     }
-    if token.is_empty() {
+    let value = if token.is_empty() {
         entry
             .get_password()
-            .map_err(|_| "Enter a token for this endpoint")?;
+            .map_err(|_| "Enter the key for this connection.")?
     } else {
-        entry.set_password(&token).map_err(err)?;
+        token.clone()
+    };
+    if personal(&base) {
+        let result = response(
+            http()?
+                .get(format!("{}/models", api(&base)?))
+                .bearer_auth(&value),
+        )
+        .await?;
+        if !result["data"].is_array() {
+            return Err("Cannot verify AI provider".into());
+        }
+    } else if base == "https://kqlqwlifpxpjogkwikrg.supabase.co/functions/v1/omniai/webhook/omniai/"
+    {
+        let status = response(
+            http()?
+                .post(format!("{}check", base))
+                .header("X-Omni-Key", &value),
+        )
+        .await?;
+        if status["ready"] != true {
+            return Err(
+                "Cloud AI keys are missing. Configure Supabase or choose personal keys.".into(),
+            );
+        }
+    }
+    if !token.is_empty() {
+        entry.set_password(&value).map_err(err)?
     }
     Ok(())
 }
 #[tauri::command]
 async fn request(base: String, audio: Option<String>, payload: Option<Value>) -> Result<Value> {
-    let url = endpoint(&base)?;
-    let token = vault(&url)?
-        .get_password()
-        .map_err(|_| "Check your keychain and access token")?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(95))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(err)?;
-    let req = if let Some(data) = audio {
+    let direct = personal(&base);
+    let search = base == "tavily";
+    let token = entry_for(&base)?.get_password().map_err(|_| {
+        if search {
+            "Add your Tavily key in Settings to search."
+        } else {
+            "Check your keychain and access token."
+        }
+    })?;
+    let client = http()?;
+    let path = if audio.is_some() { "listen" } else { "ask" };
+    let req = if direct {
+        let route = if audio.is_some() {
+            "audio/transcriptions"
+        } else {
+            "chat/completions"
+        };
+        client
+            .post(format!("{}/{}", api(&base)?, route))
+            .bearer_auth(token)
+    } else if search {
+        client
+            .post("https://api.tavily.com/search")
+            .bearer_auth(token)
+    } else {
+        client
+            .post(endpoint(&base)?.join(path).map_err(err)?)
+            .header("X-Omni-Key", token)
+    };
+    if let Some(data) = audio {
+        if search {
+            return Err("Invalid audio destination".into());
+        }
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data)
             .map_err(err)?;
@@ -119,28 +216,21 @@ async fn request(base: String, audio: Option<String>, payload: Option<Value>) ->
             .file_name("question.wav")
             .mime_str("audio/wav")
             .map_err(err)?;
-        client
-            .post(url.join("listen").map_err(err)?)
-            .multipart(Form::new().part("file", part))
+        let mut form = Form::new().part("file", part);
+        if direct {
+            form = form.text(
+                "model",
+                if base == "groq" {
+                    "whisper-large-v3-turbo"
+                } else {
+                    "whisper-1"
+                },
+            );
+        }
+        response(req.multipart(form)).await
     } else {
-        client
-            .post(url.join("ask").map_err(err)?)
-            .json(&payload.ok_or("Missing question")?)
-    };
-    let res = req
-        .header("X-Omni-Key", token)
-        .send()
-        .await
-        .map_err(|_| "Cannot reach n8n. Check the address and network.")?;
-    if !res.status().is_success() {
-        return Err(format!(
-            "n8n returned {}. Check credentials and published workflows.",
-            res.status()
-        ));
+        response(req.json(&payload.ok_or("Missing question")?)).await
     }
-    res.json()
-        .await
-        .map_err(|_| "Expected JSON from n8n".into())
 }
 #[tauri::command]
 fn source(app: tauri::AppHandle, url: String) -> Result<()> {

@@ -88,7 +88,7 @@ async function ask(body: Record<string, unknown>) {
   ) => {
     request.model = ((!!body.screen) && get("OMNI_VISION_MODEL")) ||
       get("OMNI_CHAT_MODEL") ||
-      (useGroq ? "llama-3.3-70b-versatile" : "gpt-4o-mini");
+      (useGroq ? "openai/gpt-oss-20b" : "gpt-4o-mini");
     if (useGroq && !body.screen) {
       for (const message of request.messages) {
         if (Array.isArray(message.content)) {
@@ -189,14 +189,24 @@ export async function handler(req: Request) {
         service: "OmniAI",
         status: "online",
         configured,
-        version: 2,
+        version: 3,
       });
     }
-    const action = path.match(/\/omniai\/webhook\/omniai\/(ask|listen)$/)?.[1];
+    const action = path.match(/\/omniai\/webhook\/omniai\/(ask|listen|check)$/)
+      ?.[1];
     if (!action) return reply({ error: "Unknown route" }, 404);
     if (req.method !== "POST") return reply({ error: "POST required" }, 405);
     if (!allowed(req.headers.get("X-Omni-Key") || "")) {
       return reply({ error: "Unauthorized" }, 401);
+    }
+    if (action === "check") {
+      const delegated = !!get("N8N_BASE_URL");
+      return reply({
+        ready: delegated
+          ? !!get("N8N_ACCESS_TOKEN")
+          : !!(get("GROQ_API_KEY") || get("OPENAI_API_KEY")),
+        search: delegated ? null : !!get("TAVILY_API_KEY"),
+      });
     }
     let input;
     try {

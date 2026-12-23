@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { record } from "./audio";
 import "./style.css";
+import { answer, cloud, personal } from "./direct";
 type Turn = {
   question: string;
   answer: string;
@@ -37,7 +38,7 @@ type State =
   | "History"
   | "Error";
 const initial = {
-  base: "http://127.0.0.1:5678/webhook/omniai/",
+  base: cloud,
   keys: "Ctrl+Shift+Space",
   mode: "Toggle",
   save: false,
@@ -54,6 +55,8 @@ function App() {
   const [page, setPage] = useState<State>("Settings"),
     [draft, setDraft] = useState(config),
     [token, setToken] = useState(""),
+    [searchKey, setSearchKey] = useState(""),
+    [saving, setSaving] = useState(false),
     [msg, note] = useState(""),
     [turn, show] = useState<Turn>(),
     [levels, plot] = useState<number[]>([]),
@@ -80,6 +83,7 @@ function App() {
     stop = undefined;
     note("");
     setToken("");
+    setSearchKey("");
     attach({ screen: "", selection: "" });
   }
   function close() {
@@ -153,6 +157,7 @@ function App() {
       ["Listening", "Transcribing", "Finding an answer"].includes(state.current)
     )
       return;
+    if (saving) return;
     if (!localStorage.config) {
       note("Save your connection before recording.");
       go("Settings");
@@ -202,16 +207,19 @@ function App() {
       if (signal.aborted) return;
       if (!text) throw Error("No words recognized.");
       go("Finding an answer");
-      const result = await invoke<Turn>("request", {
+      const payload = {
+        question: text,
+        history: thread
+          .slice(-4)
+          .map(({ question, answer }) => ({ question, answer })),
+        ...contextData,
+      };
+      const result = (await answer(
         base,
-        payload: {
-          question: text,
-          history: thread
-            .slice(-4)
-            .map(({ question, answer }) => ({ question, answer })),
-          ...contextData,
-        },
-      });
+        payload,
+        (target, input) => invoke("request", { base: target, payload: input }),
+        signal,
+      )) as Turn;
       if (signal.aborted) return;
       if (typeof result.answer !== "string" || !Array.isArray(result.sources))
         throw Error("Invalid answer from workflow");
@@ -229,12 +237,22 @@ function App() {
   }
   actions.current = { start, finish, close, settings };
   async function save() {
+    if (saving) return;
+    setSaving(true);
+    note("");
     try {
       await invoke("credentials", {
         base: draft.base,
         token: token.trim(),
         forget: false,
       });
+      if (personal(draft.base) && searchKey.trim())
+        await invoke("credentials", {
+          base: "tavily",
+          token: searchKey.trim(),
+          forget: false,
+        });
+      if (state.current !== "Settings") return;
       await invoke("bind", { keys: draft.keys });
       if (config.base !== draft.base || !draft.save) {
         history = [];
@@ -247,6 +265,8 @@ function App() {
       go("Ready");
     } catch (e) {
       note(String(e));
+    } finally {
+      setSaving(false);
     }
   }
   async function context(screen: boolean) {
@@ -323,18 +343,55 @@ function App() {
         {page === "Settings" && (
           <>
             <h1>Voice workspace</h1>
-            <p>Connect your own local n8n or a managed server.</p>
             <label>
-              n8n production URL
-              <input
-                value={draft.base}
-                onChange={(e) =>
-                  setDraft({ ...draft, base: e.target.value.trim() })
+              Connection
+              <select
+                disabled={saving}
+                value={
+                  draft.base === cloud
+                    ? "cloud"
+                    : personal(draft.base)
+                      ? draft.base
+                      : "custom"
                 }
-              />
+                onChange={(e) => {
+                  const choice = e.target.value;
+                  setDraft({
+                    ...draft,
+                    base:
+                      choice === "cloud"
+                        ? cloud
+                        : choice === "custom"
+                          ? "http://127.0.0.1:5678/webhook/omniai/"
+                          : choice,
+                  });
+                  setToken("");
+                  setSearchKey("");
+                  note("");
+                }}
+              >
+                <option value="cloud">OmniAI Cloud · Supabase</option>
+                <option value="groq">Groq · personal key</option>
+                <option value="openai">OpenAI · personal key</option>
+                <option value="custom">Custom n8n server</option>
+              </select>
             </label>
+            {!personal(draft.base) && draft.base !== cloud && (
+              <label>
+                n8n production URL
+                <input
+                  value={draft.base}
+                  onChange={(e) => (
+                    setToken(""),
+                    setDraft({ ...draft, base: e.target.value.trim() })
+                  )}
+                />
+              </label>
+            )}
             <label>
-              Access token · X-Omni-Key
+              {personal(draft.base)
+                ? "Personal AI API key"
+                : "Access token · X-Omni-Key"}
               <input
                 type="password"
                 autoComplete="off"
@@ -343,6 +400,18 @@ function App() {
                 onChange={(e) => setToken(e.target.value)}
               />
             </label>
+            {personal(draft.base) && (
+              <label>
+                Tavily API key · optional for web search
+                <input
+                  autoComplete="off"
+                  type="password"
+                  value={searchKey}
+                  onChange={(e) => setSearchKey(e.target.value)}
+                  placeholder="Shared across personal modes"
+                />
+              </label>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <label>
                 Shortcut
@@ -372,12 +441,14 @@ function App() {
               Keep 40 answers locally (plain text)
             </label>
             <p>
-              Audio and attached context go to this server and its AI providers.
+              {personal(draft.base)
+                ? "Audio and context go directly to your selected provider."
+                : "Audio and attached context go to the server and its AI providers."}
               Public queries may go to Tavily. Saving a different URL or
               disabling history clears saved answers.
             </p>
-            <button className="primary" onClick={save}>
-              Save connection
+            <button className="primary" disabled={saving} onClick={save}>
+              {saving ? "Checking…" : "Save connection"}
             </button>
             <button
               onClick={() =>
@@ -390,8 +461,26 @@ function App() {
                   .catch((e) => note(String(e)))
               }
             >
-              Forget token
+              Forget key
             </button>
+            {personal(draft.base) && (
+              <button
+                onClick={() =>
+                  invoke("credentials", {
+                    base: "tavily",
+                    token: "",
+                    forget: true,
+                  })
+                    .then(() => {
+                      setSearchKey("");
+                      note("Search key removed.");
+                    })
+                    .catch((e) => note(String(e)))
+                }
+              >
+                Forget Tavily
+              </button>
+            )}
           </>
         )}
         {busy && (

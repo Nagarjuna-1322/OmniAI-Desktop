@@ -78,6 +78,18 @@ Deno.test("Cloud access, quotas, voice, provider routing and n8n delegation", as
     check((await handler(new Request(base + "health"))).status === 200);
     check((await post("Hi", "wrong")).status === 401);
     check((await post("")).status === 400);
+    const verify = (key: string) =>
+      handler(
+        new Request(base + "webhook/omniai/check", {
+          method: "POST",
+          headers: { "X-Omni-Key": key },
+        }),
+      );
+    check((await verify("wrong")).status === 401);
+    check((await (await verify(token)).json()).ready);
+    Deno.env.delete("GROQ_API_KEY");
+    check(!(await (await verify(token)).json()).ready);
+    Deno.env.set("GROQ_API_KEY", "test-groq");
     check(calls === 0);
     allowed = false;
     check((await post("Hi")).status === 429);

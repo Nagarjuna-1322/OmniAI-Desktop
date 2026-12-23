@@ -1,5 +1,9 @@
 # Engineering notes
 
+## Version 0.2.0 routes
+
+The personal modes send audio and model requests from Rust to fixed OpenAI or Groq addresses, with shared n8n logic running inside the bundled client. Search requests use Tavily. No personal provider secret is written to web storage. Managed Supabase mode checks the access token on save and proxies to n8n only when configured. Custom n8n preserves the original two-webhook protocol. The cloud test in supabase/handler_test.ts uses stubbed outbound requests.
+
 ## Data path
 
 - React, TypeScript, Tailwind and Framer Motion render a single resizable Tauri window. Rust positions it inside the primary work area, attempts non-focusable listening and answer views, registers shortcuts, owns the tray, validates endpoints and opens only HTTPS source links. Settings and attachment views can take focus. Hiding removes the window from the interaction path.
@@ -12,7 +16,7 @@
 
 ## Validation boundary
 
-Seven Node tests cover waveform serialization, graph connectivity, auth configuration, input validation, three routes and citation handling. The frontend passed TypeScript and Vite production builds. Windows x64 Rust passed cargo check and release cross-compilation. NSIS packaged the unsigned executable. Native UI behavior, installation, audio permissions and OS vault access have not been exercised on Windows. macOS and Linux builds are unverified. Signing, macOS notarization and Linux Wayland portal fallback remain release work.
+Eleven Node tests cover waveform serialization, graph connectivity, auth configuration, input validation, three routes and citation handling. The frontend passed TypeScript and Vite production builds. Windows x64 Rust passed cargo check and release cross-compilation. NSIS packaged the unsigned executable. Native UI behavior, installation, audio permissions and OS vault access have not been exercised on Windows. macOS and Linux builds are unverified. Signing, macOS notarization and Linux Wayland portal fallback remain release work.
 
 The integration run imported and published temporary copies into n8n 2.50.18 with local mock HTTP targets and dummy Header Auth credentials. An unauthenticated request returned 403. Direct, fresh and deep requests returned 200 with zero, one and two search calls. A multipart fixture reached the transcription mock with the specified model and audio bytes and returned 200. See tests/webhook-results.txt. No paid API, real microphone or private n8n workspace was used. tests/mock.mjs is a local development helper for disposable Linux environments, not a deployment workflow.
 

@@ -85,3 +85,80 @@ test("deduplicate evidence, remove fake link and unknown citation", () => {
   assert.equal(checked.answer, "ok [1] ");
   assert.equal(checked.sources.length, 1);
 });
+
+import { answer, cloud } from "../src/direct.ts";
+for (const provider of ["groq", "openai"])
+  test(provider + " personal route, citations and isolation", async () => {
+    const calls = [];
+    const send = async (base, data) => {
+      calls.push(base);
+      if (base === "tavily")
+        return {
+          results: [{ url: "https://example.org", content: "fixture" }],
+        };
+      assert.equal(base, provider);
+      assert.equal(
+        data.model,
+        provider === "groq" ? "openai/gpt-oss-20b" : "gpt-4o-mini",
+      );
+      return {
+        choices: [
+          {
+            message: {
+              content: data.response_format
+                ? JSON.stringify({
+                    mode: "direct",
+                    answer: "hello",
+                    queries: ["one", "two"],
+                  })
+                : "current [1]",
+            },
+          },
+        ],
+      };
+    };
+    const { signal } = new AbortController();
+    assert.equal(
+      (await answer(provider, { question: "hi" }, send, signal)).answer,
+      "hello",
+    );
+    assert.deepEqual(calls, [provider]);
+    const deep = await answer(
+      provider,
+      { question: "deep research" },
+      send,
+      signal,
+    );
+    assert.equal(deep.sources.length, 1);
+    assert.deepEqual(calls, [provider, provider, "tavily", "tavily", provider]);
+  });
+test("cloud uses the configured address only", async () => {
+  const payload = { question: "hi" };
+  await answer(
+    cloud,
+    payload,
+    async (base, data) => {
+      assert.equal(base, cloud);
+      assert.equal(data, payload);
+    },
+    new AbortController().signal,
+  );
+});
+test("cancelled personal requests and unsupported screen inputs do not upload", async () => {
+  let calls = 0;
+  const send = () => {
+    calls++;
+  };
+  await assert.rejects(
+    answer(
+      "groq",
+      { question: "what", screen: "data" },
+      send,
+      new AbortController().signal,
+    ),
+  );
+  await assert.rejects(
+    answer("openai", { question: "stop" }, send, AbortSignal.abort()),
+  );
+  assert.equal(calls, 0);
+});
