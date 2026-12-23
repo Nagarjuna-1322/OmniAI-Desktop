@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { record } from "./audio";
 import "./style.css";
-import { answer, cloud, personal } from "./direct";
+import { answer, cloud, n8nCloud, personal, supportsScreen } from "./direct";
 import { overlayLayout, type State } from "./overlay";
 type Turn = {
   question: string;
@@ -31,7 +31,7 @@ type Turn = {
   sources: { title: string; url: string }[];
 };
 const initial = {
-  base: cloud,
+  base: n8nCloud,
   keys: "Ctrl+Shift+Space",
   mode: "Toggle",
 
@@ -363,35 +363,40 @@ function App() {
               <select
                 disabled={saving}
                 value={
-                  draft.base === cloud
-                    ? "cloud"
-                    : personal(draft.base)
-                      ? draft.base
-                      : "custom"
+                  draft.base === n8nCloud
+                    ? "n8ncloud"
+                    : draft.base === cloud
+                      ? "cloud"
+                      : personal(draft.base)
+                        ? draft.base
+                        : "custom"
                 }
                 onChange={(e) => {
                   const choice = e.target.value;
                   setDraft({
                     ...draft,
                     base:
-                      choice === "cloud"
-                        ? cloud
-                        : choice === "custom"
-                          ? "http://127.0.0.1:5678/webhook/omniai/"
-                          : choice,
+                      choice === "n8ncloud"
+                        ? n8nCloud
+                        : choice === "cloud"
+                          ? cloud
+                          : choice === "custom"
+                            ? "http://127.0.0.1:5678/webhook/omniai/"
+                            : choice,
                   });
                   setToken("");
                   setSearchKey("");
                   note("");
                 }}
               >
+                <option value="n8ncloud">OmniAI · n8n Cloud (Groq)</option>
                 <option value="cloud">OmniAI Cloud · Supabase</option>
                 <option value="groq">Groq · personal key</option>
                 <option value="openai">OpenAI · personal key</option>
                 <option value="custom">Custom n8n server</option>
               </select>
             </label>
-            {!personal(draft.base) && draft.base !== cloud && (
+            {!personal(draft.base) && draft.base !== cloud && draft.base !== n8nCloud && (
               <label>
                 n8n production URL
                 <input
@@ -402,6 +407,14 @@ function App() {
                   )}
                 />
               </label>
+            )}
+            {draft.base === n8nCloud && (
+              <p>
+                Uses your published n8n Cloud workflow with Groq and Tavily.
+                Enter the separate X-Omni-Key you set in n8n, not a provider API key.
+                Save stores the connection; test voice to verify it. Screenshots
+                are unavailable in this text-model mode.
+              </p>
             )}
             <label>
               {personal(draft.base)
@@ -538,10 +551,12 @@ function App() {
                 <Clipboard />
                 Copied text
               </button>
-              <button onClick={() => context(true)}>
-                <Monitor />
-                Screen
-              </button>
+              {supportsScreen(config.base) && (
+                <button onClick={() => context(true)}>
+                  <Monitor />
+                  Screen
+                </button>
+              )}
             </div>
             {(attachment.screen || attachment.selection) && (
               <button onClick={ready}>

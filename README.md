@@ -4,7 +4,7 @@ After saving your connection, OmniAI keeps a compact microphone bubble above ord
 
 **Personal setup** — install the Windows preview or build from source. In Settings choose Groq or OpenAI with a personal key. Enter your provider API key, plus a Tavily key for web research. Save connection checks the AI provider's model listing. No Supabase access token or local n8n server is required in this mode. Provider usage can incur charges. Secrets go in the OS credential vault. Both personal modes share the same Tavily key. Forget each provider key separately. Choose OpenAI for screenshots. A successful connection check cannot verify transcription or model quota.
 
-**Hosted setup:** See [CLOUD.md](CLOUD.md) for the deployed Supabase connection. You can skip the local n8n setup below when using direct cloud mode.
+**Hosted setup:** New installs select **OmniAI · n8n Cloud (Groq)** by default. See [N8N-CLOUD.md](N8N-CLOUD.md) for the published private connection and [CLOUD.md](CLOUD.md) for the Supabase alternative. Existing saved connections stay unchanged. No local Docker server is needed for either hosted option.
 
 ## 1. Choose your connection
 

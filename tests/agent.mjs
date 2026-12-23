@@ -86,7 +86,7 @@ test("deduplicate evidence, remove fake link and unknown citation", () => {
   assert.equal(checked.sources.length, 1);
 });
 
-import { answer, cloud } from "../src/direct.ts";
+import { answer, cloud, n8nCloud, supportsScreen } from "../src/direct.ts";
 for (const provider of ["groq", "openai"])
   test(provider + " personal route, citations and isolation", async () => {
     const calls = [];
@@ -174,4 +174,40 @@ test("voice capture and answer expand while settings accept focus", () => {
   assert.equal(overlayLayout("Answer").editing, false);
   assert.equal(overlayLayout("Settings").editing, true);
   assert.equal(overlayLayout("Ready").editing, true);
+});
+
+test("n8n Cloud forwards only to the managed webhook prefix", async () => {
+  const payload = { question: "Explain a class" };
+  const result = await answer(n8nCloud, payload, async (base, input) => {
+    assert.equal(base, "https://keytobai.app.n8n.cloud/webhook/omniai/");
+    assert.equal(input, payload);
+    return { answer: "fixture", mode: "direct", sources: [] };
+  }, new AbortController().signal);
+  assert.equal(result.answer, "fixture");
+});
+test("Groq-backed n8n connection does not send screenshots", async () => {
+  assert.equal(supportsScreen(n8nCloud), false);
+  assert.equal(supportsScreen(cloud), true);
+  let calls = 0;
+  await assert.rejects(answer(n8nCloud, { question: "what", screen: "data" }, async () => { calls++; }, new AbortController().signal));
+  assert.equal(calls, 0);
+});
+
+test("portable n8n Cloud template has two protected triggers and no credential IDs", () => {
+  const w = load("OmniAI-Groq-Cloud");
+  const webhooks = w.nodes.filter(n => n.type.endsWith(".webhook"));
+  assert.deepEqual(webhooks.map(n => n.parameters.path).sort(), ["omniai/ask","omniai/listen"]);
+  for (const n of webhooks) assert.equal(n.parameters.authentication,"headerAuth");
+  for (const n of w.nodes) {
+    for (const cred of Object.values(n.credentials || {})) assert.equal(cred.id, undefined);
+    if (n.parameters.url?.includes("api.groq.com")) assert.equal(n.parameters.nodeCredentialType,"groqApi");
+  }
+  for (const name of Object.keys(w.connections)) {
+    assert(w.nodes.some(n => n.name===name));
+    for (const edge of w.connections[name].main.flat()) assert(w.nodes.some(n=>n.name===edge.node));
+  }
+  const prepare = w.nodes.find(n=>n.name==="Prepare");
+  const out=Function("$json", prepare.parameters.jsCode)({body:{question:"Explain a class"}})[0].json;
+  assert.equal(out.request.model,"openai/gpt-oss-20b");
+  assert.equal(typeof out.request.messages[1].content,"string");
 });

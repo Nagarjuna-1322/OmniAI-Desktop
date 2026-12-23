@@ -6,6 +6,11 @@ import {
 } from "../supabase/functions/omniai/nodes.js";
 export const cloud =
   "https://kqlqwlifpxpjogkwikrg.supabase.co/functions/v1/omniai/webhook/omniai/";
+// Public HTTPS route only. Authentication is supplied separately from the OS vault.
+export const n8nCloud = "https://keytobai.app.n8n.cloud/webhook/omniai/";
+export function supportsScreen(base: string) {
+  return base !== "groq" && base !== n8nCloud;
+}
 export function personal(base: string) {
   return base === "groq" || base === "openai";
 }
@@ -16,9 +21,9 @@ export async function answer(
   send: Send,
   signal: AbortSignal,
 ) {
+  if (!supportsScreen(base) && body.screen)
+    throw Error("Use OpenAI or a vision-enabled connection for screenshots, or attach copied text.");
   if (!personal(base)) return send(base, body);
-  if (base === "groq" && body.screen)
-    throw Error("Use OpenAI for screenshots, or attach copied text.");
   const chat = (request: {
     model: string;
     messages: { content: unknown }[];
