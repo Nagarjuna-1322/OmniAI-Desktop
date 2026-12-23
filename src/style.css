@@ -1,0 +1,133 @@
+@import "tailwindcss";
+:root {
+  color-scheme: dark;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  color: #eef8f6;
+  background: transparent;
+}
+body {
+  margin: 0;
+  padding: 5px;
+}
+main {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #79dbc45c;
+  background: linear-gradient(145deg, #1b3034fa, #10171cfa 64%);
+  height: calc(100vh - 10px);
+  border-radius: 22px;
+  overflow: hidden;
+  backdrop-filter: blur(22px);
+  box-shadow: inset 0 1px 9px #80ffcc0a;
+}
+header,
+footer,
+button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+header,
+footer {
+  padding: 10px 15px;
+  flex-shrink: 0;
+}
+header {
+  border-bottom: 1px solid #ffffff14;
+}
+footer {
+  border-top: 1px solid #ffffff14;
+}
+button {
+  display: inline-flex;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 10px;
+  color: #cfdbdc;
+  font-weight: 550;
+  transition: background 0.15s;
+}
+button:hover {
+  background: #ffffff14;
+}
+svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+header > svg {
+  width: 23px;
+  height: 23px;
+}
+small {
+  color: #81e3c9;
+  font-size: 12px;
+  letter-spacing: 0.25px;
+}
+header small {
+  margin-left: 4px;
+}
+section {
+  padding: 12px 18px;
+  overflow: auto;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+p,
+label {
+  font-size: 13px;
+  color: #a9bdc1;
+  margin-bottom: 12px;
+  display: block;
+}
+h1 {
+  font-size: 19px;
+  font-weight: 620;
+  line-height: 1.25;
+  margin: 6px 0 10px;
+}
+input:not([type="checkbox"]),
+select {
+  width: 100%;
+  display: block;
+  color: white;
+  background: #10191d;
+  border: 1px solid #37484f;
+  border-radius: 9px;
+  padding: 10px;
+  margin-top: 6px;
+}
+input {
+  accent-color: #71edc8;
+}
+.primary {
+  background: #79efce;
+  color: #0e302a;
+  padding: 10px 16px;
+}
+.primary:hover {
+  background: #abffe5;
+}
+article {
+  white-space: pre-wrap;
+  line-height: 1.65;
+  margin-bottom: 12px;
+}
+.link {
+  color: #85eed2;
+  background: #193033;
+  width: 100%;
+  margin: 3px 0;
+  text-align: left;
+}
+[role="alert"] {
+  color: #ffb998;
+  margin-top: 8px;
+}
+i {
+  width: 4px;
+  border-radius: 4px;
+  background: #77edca;
+}

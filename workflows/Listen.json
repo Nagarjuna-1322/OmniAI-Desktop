@@ -1,0 +1,145 @@
+{
+  "name": "OmniAI • Listen",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Receive",
+      "id": "bc244034-853b-47db-b7ae-dd1476db45d1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "path": "omniai/listen",
+        "httpMethod": "POST",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "responseData": "firstEntryJson",
+        "options": {}
+      },
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "0f537313-888b-403e-82cb-1d4d8460d9e4",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "OmniAccessToken1",
+          "name": "OmniAI Access"
+        }
+      }
+    },
+    {
+      "name": "Validate recording",
+      "id": "707728c1-5434-4437-83c7-2a0fb70ef71b",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return (()=>{\n const item=$input.first()\n if(!item.binary?.file || !/^(audio\\/(wav|webm|mp4|ogg)|video\\/webm)$/.test(item.binary.file.mimeType)) throw Error('Expected audio in file')\n return [{json:{},binary:{file:item.binary.file}}]\n})()"
+      },
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Transcribe",
+      "id": "01302115-a0a4-474c-b73c-d2a09629ad74",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/audio/transcriptions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "file"
+            },
+            {
+              "name": "model",
+              "value": "whisper-1"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "OmniOpenAIToken1",
+          "name": "OmniAI OpenAI"
+        }
+      }
+    },
+    {
+      "name": "Transcript",
+      "id": "dfaa34de-e6f9-4e4f-b6fa-3423ec8b03ff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return (()=>[{json:{text:String($json.text||'').trim().slice(0,3000)}}])()"
+      },
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Receive": {
+      "main": [
+        [
+          {
+            "node": "Validate recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate recording": {
+      "main": [
+        [
+          {
+            "node": "Transcribe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe": {
+      "main": [
+        [
+          {
+            "node": "Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 85
+  }
+}

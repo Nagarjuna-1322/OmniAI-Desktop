@@ -1,0 +1,18 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.18
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_UNVERIFIED_PACKAGES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_PAYLOAD_SIZE_MAX: "6"
+      N8N_FORMDATA_FILE_SIZE_MAX: "5"
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_ON_ERROR: none
+    volumes:
+      - data:/home/node/.n8n
+volumes:
+  data:

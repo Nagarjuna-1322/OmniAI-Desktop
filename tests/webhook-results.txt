@@ -1,0 +1,5 @@
+Authorization data is wrong!403
+{"answer":"Sample","mode":"direct","sources":[],"tokens":12,"searches":0}200
+{"mode":"web","tokens":24,"searches":1,"answer":"Answer [1]  ","sources":[{"title":"https://example.org/one","url":"https://example.org/one"}]}200
+{"mode":"deep","tokens":24,"searches":2,"answer":"Answer [1] [2] ","sources":[{"title":"https://example.org/one","url":"https://example.org/one"},{"title":"https://example.org/two","url":"https://example.org/two"}]}200
+{"text":"Hello"}200
