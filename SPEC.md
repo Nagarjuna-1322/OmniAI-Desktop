@@ -23,3 +23,7 @@ The integration run imported and published temporary copies into n8n 2.50.18 wit
 ## Before public distribution
 
 Check product name and identifier availability. Review provider terms, attribution, data retention and regional requirements. Provide your own privacy notice, terms, contact, effective date and account deletion process if managed accounts are added. Audit third-party dependencies and any app-store privacy declarations before submission. Set spending ceilings and review rate limiting. This is a private MVP, with no hosted login, billing, streaming answers, automatic selection reading or guaranteed latency.
+
+## Floating overlay preview
+
+After setup, the app starts as a 230 × 64 logical-pixel microphone pill, anchored to the selected bottom edge of the primary monitor. The listening, processing and answer layouts expand to 406 logical pixels in width; the answer height is content-aware and bounded. Collapse retains the current session but clears pending context. Hide removes the overlay until the tray or shortcut is used. Native window focus is reserved for settings, ready and history views; behavior on each OS still needs a native smoke test. Browser builds show an inert preview and never request a key. The existing provider and webhook logic is unchanged.

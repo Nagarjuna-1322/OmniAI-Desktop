@@ -1,10 +1,10 @@
 # OmniAI Desktop · 0.2.0
 
-Press **Ctrl + Shift + Space**, ask a question, then press again. A corner panel displays the answer. The app runs in the tray and connects directly to an AI provider, Supabase or n8n. You can close your browser after setup. No provider credentials are included.
+After saving your connection, OmniAI keeps a compact microphone bubble above ordinary desktop windows. Click the bubble or press **Ctrl + Shift + Space**, ask a question, then stop recording. The panel expands for the answer; the chevron collapses back to the bubble. Choose the left or right bottom corner in Settings. Hide the bubble from its eye icon or tray, and show it again from the tray or use the shortcut. The browser build is an explicitly read-only preview, not a working native assistant. The app runs in the tray and connects directly to an AI provider, Supabase or n8n. You can close your browser after setup. No provider credentials are included.
 
 **Personal setup** — install the Windows preview or build from source. In Settings choose Groq or OpenAI with a personal key. Enter your provider API key, plus a Tavily key for web research. Save connection checks the AI provider's model listing. No Supabase access token or local n8n server is required in this mode. Provider usage can incur charges. Secrets go in the OS credential vault. Both personal modes share the same Tavily key. Forget each provider key separately. Choose OpenAI for screenshots. A successful connection check cannot verify transcription or model quota.
 
-**Hosted setup:** See [CLOUD.md](CLOUD.md) for the deployed Supabase connection. You can skip the local n8n setup below when using direct cloud mode.
+**Hosted setup:** New installs select **OmniAI · n8n Cloud (Groq)** by default. See [N8N-CLOUD.md](N8N-CLOUD.md) for the published private connection and [CLOUD.md](CLOUD.md) for the Supabase alternative. Existing saved connections stay unchanged. No local Docker server is needed for either hosted option.
 
 ## 1. Choose your connection
 
