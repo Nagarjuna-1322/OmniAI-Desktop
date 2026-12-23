@@ -5,3 +5,6 @@ src-tauri/gen
 .env*
 *.exe
 .DS_Store
+
+# Commit only the blank configuration template.
+!.env.example
