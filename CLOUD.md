@@ -8,7 +8,7 @@ This is a private desktop deployment. Select **OmniAI Cloud · Supabase** on ver
 2. Add **OMNI_ACCESS_TOKEN**. Use a new, random, 32–256 character ASCII token from a password manager. Keep your copy for the desktop app. Never use your database password or Supabase service role key.
 3. Add either **GROQ_API_KEY** from [Groq](https://console.groq.com/keys) or **OPENAI_API_KEY** from [OpenAI](https://platform.openai.com/api-keys). Use an account with available API quota. Add **TAVILY_API_KEY** from [Tavily](https://app.tavily.com/) for research. Paste values without a Bearer prefix. Set provider spending limits before use.
 4. Check [health](https://kqlqwlifpxpjogkwikrg.supabase.co/functions/v1/omniai/health). The configured flag indicates required values exist. It cannot tell whether keys work or have remaining credit.
-5. On Windows x64 with WebView2, install OmniAI-Setup-x64.exe and open OmniAI from Start. This preview is unsigned. In Settings select OmniAI Cloud. The URL below is built in. Enter only your OMNI_ACCESS_TOKEN in the access token field, then save. The endpoint-specific token goes in the OS keychain.
+5. On Windows x64 with WebView2, install OmniAI-Setup-x64.exe and open OmniAI from Start. This unsigned installer adds a desktop shortcut and opens OmniAI when interactive setup finishes. In Settings select OmniAI Cloud. The URL below is built in. Enter only your OMNI_ACCESS_TOKEN in the access token field, then save. The endpoint-specific token goes in the OS keychain.
 
 ```text
 https://kqlqwlifpxpjogkwikrg.supabase.co/functions/v1/omniai/webhook/omniai/

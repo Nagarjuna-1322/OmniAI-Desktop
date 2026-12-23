@@ -179,17 +179,19 @@ export async function handler(req: Request) {
   try {
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path.endsWith("/omniai/health")) {
-      const configured = get("OMNI_ACCESS_TOKEN").length >= 32 &&
-        get("OMNI_ACCESS_TOKEN").length <= 256 &&
-        (get("N8N_BASE_URL")
-          ? !!get("N8N_ACCESS_TOKEN")
-          : !!((get("GROQ_API_KEY") || get("OPENAI_API_KEY")) &&
-            get("TAVILY_API_KEY")));
+      // Report only capability flags, never keys, lengths, or user data.
+      const access = /^[!-~]{32,256}$/.test(get("OMNI_ACCESS_TOKEN"));
+      const delegated = !!get("N8N_BASE_URL");
+      const voice = delegated
+        ? !!get("N8N_ACCESS_TOKEN")
+        : !!(get("GROQ_API_KEY") || get("OPENAI_API_KEY"));
+      const research = delegated ? voice : !!get("TAVILY_API_KEY");
       return reply({
         service: "OmniAI",
         status: "online",
-        configured,
-        version: 3,
+        configured: access && voice && research,
+        setup: { access, voice, research },
+        version: 4,
       });
     }
     const action = path.match(/\/omniai\/webhook\/omniai\/(ask|listen|check)$/)

@@ -75,7 +75,17 @@ Deno.test("Cloud access, quotas, voice, provider routing and n8n delegation", as
       }),
     );
   try {
-    check((await handler(new Request(base + "health"))).status === 200);
+    const health = async () =>
+      (await handler(new Request(base + "health"))).json();
+    const flags = await health();
+    check(flags.configured && !JSON.stringify(flags).includes(token));
+    Deno.env.delete("TAVILY_API_KEY");
+    const partial = await health();
+    check(
+      !partial.configured && !partial.setup.research && partial.setup.voice &&
+        partial.setup.access,
+    );
+    Deno.env.set("TAVILY_API_KEY", "test-search");
     check((await post("Hi", "wrong")).status === 401);
     check((await post("")).status === 400);
     const verify = (key: string) =>

@@ -1,3 +1,3 @@
-a5bbf7b2cbe91aaa15a2e47b9cef2f1db5ce68054c52f18452e8c64ed09706bc  OmniAI-Setup-x64.exe
+075f92ee8d31654e16d279b3bdd85b342e7f75b7595feb2ba82e3426bde52114  OmniAI-Setup-x64.exe
 14914e81a5a72786dc7307c7c0c685ad8e87d9c790fb33126ddaeadc1ec37c69  workflows/Answer.json
 d38b05e547fc26e5c9ddf9f5f0371663eb7218022db70ca27fbb5363959cc225  workflows/Listen.json
