@@ -1,6 +1,8 @@
 # OmniAI Desktop · 0.1.0
 
-Press **Ctrl + Shift + Space**, ask a question, then press again. A corner panel displays the answer. The app runs in the tray and needs a configured n8n server. You can close your browser after setup. No provider credentials are included.
+Press **Ctrl + Shift + Space**, ask a question, then press again. A corner panel displays the answer. The app runs in the tray and connects to a Supabase backend or an n8n server. You can close your browser after setup. No provider credentials are included.
+
+**Hosted setup:** See [CLOUD.md](CLOUD.md) for the deployed Supabase connection. You can skip the local n8n setup below when using direct cloud mode.
 
 ## 1. Choose your connection
 
