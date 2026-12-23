@@ -1,7 +1,55 @@
 {
- "productName":"OmniAI","version":"0.2.0","identifier":"dev.omniai.voice",
- "build":{"beforeDevCommand":"npm run dev","devUrl":"http://localhost:1420","beforeBuildCommand":"npm run build","frontendDist":"../dist"},
- "app":{"macOSPrivateApi":true,"windows":[{"label":"main","title":"OmniAI","visible":false,"transparent":true,"decorations":false,"shadow":false,"alwaysOnTop":true,"focus":false,"width":400,"height":540,"resizable":false}],
- "security":{"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:","capabilities":[{"identifier":"desktop","windows":["main"],"permissions":["core:event:allow-listen","core:event:allow-unlisten"]}]}},
- "bundle":{"active":true,"targets":"all","icon":["icons/32x32.png","icons/128x128.png","icons/icon.ico","icons/icon.icns"]}
+  "productName": "OmniAI",
+  "version": "0.2.0",
+  "identifier": "dev.omniai.voice",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "OmniAI",
+        "visible": false,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "focus": false,
+        "width": 400,
+        "height": 540,
+        "resizable": false,
+        "skipTaskbar": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:",
+      "capabilities": [
+        {
+          "identifier": "desktop",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten"
+          ]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico",
+      "icons/icon.icns"
+    ]
+  }
 }

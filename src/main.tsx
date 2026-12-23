@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { motion } from "framer-motion";
 import {
@@ -15,10 +15,13 @@ import {
   Clipboard,
   Monitor,
   Trash2,
+  ChevronDown,
+  EyeOff,
 } from "lucide-react";
 import { record } from "./audio";
 import "./style.css";
 import { answer, cloud, personal } from "./direct";
+import { overlayLayout, type State } from "./overlay";
 type Turn = {
   question: string;
   answer: string;
@@ -27,32 +30,35 @@ type Turn = {
   searches: number;
   sources: { title: string; url: string }[];
 };
-type State =
-  | "Hidden"
-  | "Settings"
-  | "Ready"
-  | "Listening"
-  | "Transcribing"
-  | "Finding an answer"
-  | "Answer"
-  | "History"
-  | "Error";
 const initial = {
   base: cloud,
   keys: "Ctrl+Shift+Space",
   mode: "Toggle",
+
   save: false,
+  dock: "Right",
 };
-let config: typeof initial =
-  JSON.parse(localStorage.config || "null") || initial;
-let history: Turn[] = JSON.parse(localStorage.turns || "[]");
+let configured = false;
+let config = initial;
+let history: Turn[] = [];
+try {
+  const saved = JSON.parse(localStorage.config || "null");
+  if (saved && typeof saved.base === "string" && typeof saved.keys === "string") {
+    configured = true;
+    config = { ...initial, ...saved };
+  }
+  const turns = JSON.parse(localStorage.turns || "[]");
+  if (Array.isArray(turns)) history = turns;
+} catch {
+  // A damaged local preference must not prevent the assistant from opening.
+}
 let thread: Turn[] = [],
   controller = new AbortController(),
   stop: (() => string) | undefined,
   pressed = false,
   pending = false;
 function App() {
-  const [page, setPage] = useState<State>("Settings"),
+  const [page, setPage] = useState<State>(configured ? "Idle" : "Settings"),
     [draft, setDraft] = useState(config),
     [token, setToken] = useState(""),
     [searchKey, setSearchKey] = useState(""),
@@ -67,6 +73,8 @@ function App() {
       start: () => {},
       finish: () => {},
       close: () => {},
+      hide: () => {},
+      reveal: () => {},
       settings: () => {},
     });
   const busy = ["Listening", "Transcribing", "Finding an answer"].includes(
@@ -88,7 +96,15 @@ function App() {
   }
   function close() {
     reset();
+    go(configured ? "Idle" : "Hidden");
+  }
+  function hide() {
+    reset();
     go("Hidden");
+  }
+  function reveal() {
+    reset();
+    go(configured ? "Idle" : "Settings");
   }
   function settings() {
     reset();
@@ -101,26 +117,10 @@ function App() {
     go("Error");
   }
   useEffect(() => {
-    const height =
-      page === "Hidden"
-        ? 0
-        : page === "Settings"
-          ? 670
-          : page === "History"
-            ? 540
-            : page === "Answer"
-              ? Math.min(
-                  680,
-                  268 +
-                    Math.ceil((turn?.answer.length || 0) / 43) * 21 +
-                    (turn?.sources.length || 0) * 34,
-                )
-              : busy
-                ? 152
-                : 310;
+    const layout = overlayLayout(page, turn?.answer.length, turn?.sources.length);
     void invoke("layout", {
-      height,
-      editing: page === "Settings" || page === "Ready",
+      ...layout,
+      left: config.dock === "Left",
     }).catch((e) => note(String(e)));
   }, [page, turn]);
   useEffect(() => {
@@ -139,6 +139,8 @@ function App() {
       listen("ask", () => actions.current.start()),
       listen("settings", () => actions.current.settings()),
       listen("dismiss", () => actions.current.close()),
+      listen("hide", () => actions.current.hide()),
+      listen("show", () => { if (state.current === "Hidden") actions.current.reveal(); }),
     ];
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") actions.current.close();
@@ -158,7 +160,7 @@ function App() {
     )
       return;
     if (saving) return;
-    if (!localStorage.config) {
+    if (!configured) {
       note("Save your connection before recording.");
       go("Settings");
       return;
@@ -235,7 +237,7 @@ function App() {
       if (!signal.aborted) fail(e);
     }
   }
-  actions.current = { start, finish, close, settings };
+  actions.current = { start, finish, close, hide, reveal, settings };
   async function save() {
     if (saving) return;
     setSaving(true);
@@ -260,6 +262,7 @@ function App() {
       }
       config = draft;
       localStorage.config = JSON.stringify(config);
+      configured = true;
       thread = [];
       reset();
       go("Ready");
@@ -304,6 +307,18 @@ function App() {
     reset();
     go("Ready");
   };
+  if (page === "Idle") {
+    return (
+      <main className="bubble" aria-label="OmniAI floating assistant">
+        <button className="bubble-ask" onClick={start} aria-label="Ask OmniAI by voice" title={config.keys}>
+          <span className="bubble-mic"><Mic /></span>
+          <span className="bubble-label">OmniAI<small>Ask by voice</small></span>
+        </button>
+        <button className="bubble-icon" onClick={settings} aria-label="Settings" title="Settings"><Settings /></button>
+        <button className="bubble-icon" onClick={hide} aria-label="Hide bubble" title="Hide until shortcut or tray"><EyeOff /></button>
+      </main>
+    );
+  }
   return (
     <motion.main initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
       <header>
@@ -335,8 +350,8 @@ function App() {
             </button>
           </>
         )}
-        <button title="Dismiss" onClick={close}>
-          <X />
+        <button title={configured ? "Collapse to bubble" : "Dismiss"} aria-label={configured ? "Collapse to bubble" : "Dismiss"} onClick={close}>
+          {configured ? <ChevronDown /> : <X />}
         </button>
       </header>
       <section>
@@ -432,6 +447,13 @@ function App() {
                 </select>
               </label>
             </div>
+            <label>
+              Bubble position
+              <select value={draft.dock} onChange={(e) => setDraft({ ...draft, dock: e.target.value })}>
+                <option>Right</option>
+                <option>Left</option>
+              </select>
+            </label>
             <label>
               <input
                 type="checkbox"
@@ -595,4 +617,22 @@ function App() {
     </motion.main>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+function DesktopPreview() {
+  return (
+    <div className="desktop-preview">
+      <div className="preview-card">
+        <small>DESKTOP APP PREVIEW</small>
+        <h1>Meet OmniAI</h1>
+        <p>A floating AI assistant for your desktop. This browser preview does not record audio, connect to your AI account, or accept secrets.</p>
+        <p>Install the native desktop build, then choose a connection in Settings.</p>
+        <a href="https://github.com/Nagarjuna-1322/OmniAI-Desktop/actions">Open desktop builds ↗</a>
+        <div className="bubble preview-bubble" aria-label="Illustration of the OmniAI desktop bubble">
+          <span className="bubble-mic"><Mic /></span>
+          <span className="bubble-label">OmniAI<small>Ask by voice</small></span>
+          <Settings />
+        </div>
+      </div>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(isTauri() ? <App /> : <DesktopPreview />);

@@ -19,20 +19,25 @@ fn err(e: impl ToString) -> String {
 }
 
 #[tauri::command]
-fn layout(window: WebviewWindow, height: u32, editing: bool) -> Result<()> {
+fn layout(window: WebviewWindow, width: u32, height: u32, editing: bool, left: bool) -> Result<()> {
     if height == 0 {
         return window.hide().map_err(err);
     }
     if let Some(m) = window.primary_monitor().map_err(err)? {
         let a = m.work_area();
         let scale = m.scale_factor();
-        let w = ((406. * scale) as u32).min(a.size.width.saturating_sub(32));
-        let h =
-            ((height.clamp(100, 780) as f64 * scale) as u32).min(a.size.height.saturating_sub(32));
+        let margin = (16. * scale) as u32;
+        let w = ((width.clamp(220, 406) as f64 * scale) as u32)
+            .min(a.size.width.saturating_sub(2 * margin));
+        let h = ((height.clamp(64, 780) as f64 * scale) as u32)
+            .min(a.size.height.saturating_sub(2 * margin));
         window.set_size(PhysicalSize::new(w, h)).map_err(err)?;
+        let x = if left { a.position.x + margin as i32 } else {
+            a.position.x + a.size.width.saturating_sub(w + margin) as i32
+        };
         let _ = window.set_position(PhysicalPosition::new(
-            a.position.x + (a.size.width - w) as i32 - 16,
-            a.position.y + (a.size.height - h) as i32 - 16,
+            x,
+            a.position.y + a.size.height.saturating_sub(h + margin) as i32,
         ));
     }
     let _ = window.set_focusable(editing);
@@ -262,7 +267,9 @@ fn main() {
             let open = MenuItem::with_id(app, "open", "Settings", true, None::<&str>)?;
             let ask = MenuItem::with_id(app, "ask", "Ask OmniAI", true, None::<&str>)?;
             let exit = MenuItem::with_id(app, "exit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&ask, &open, &exit])?;
+            let show = MenuItem::with_id(app, "show", "Show bubble", true, None::<&str>)?;
+            let hide = MenuItem::with_id(app, "hide", "Hide bubble", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&ask, &show, &hide, &open, &exit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
@@ -270,6 +277,12 @@ fn main() {
                     "exit" => app.exit(0),
                     "ask" => {
                         let _ = app.emit("ask", ());
+                    }
+                    "show" => {
+                        let _ = app.emit("show", ());
+                    }
+                    "hide" => {
+                        let _ = app.emit("hide", ());
                     }
                     _ => {
                         let _ = app.emit("settings", ());

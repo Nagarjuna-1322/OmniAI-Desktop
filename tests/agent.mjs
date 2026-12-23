@@ -162,3 +162,16 @@ test("cancelled personal requests and unsupported screen inputs do not upload", 
   );
   assert.equal(calls, 0);
 });
+
+import { overlayLayout } from "../src/overlay.ts";
+test("idle is a compact, unfocused desktop pill; hide is truly hidden", () => {
+  assert.deepEqual(overlayLayout("Idle"), { width: 230, height: 64, editing: false });
+  assert.equal(overlayLayout("Hidden").height, 0);
+});
+test("voice capture and answer expand while settings accept focus", () => {
+  assert.equal(overlayLayout("Listening").width, 406);
+  assert.equal(overlayLayout("Answer", 100000, 20).height, 680);
+  assert.equal(overlayLayout("Answer").editing, false);
+  assert.equal(overlayLayout("Settings").editing, true);
+  assert.equal(overlayLayout("Ready").editing, true);
+});
