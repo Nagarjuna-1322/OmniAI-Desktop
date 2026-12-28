@@ -163,7 +163,7 @@ test("cancelled personal requests and unsupported screen inputs do not upload", 
   assert.equal(calls, 0);
 });
 
-import { overlayLayout } from "../src/overlay.ts";
+import { bindStartupShortcut, captureContext, overlayLayout } from "../src/overlay.ts";
 test("idle is a compact, unfocused desktop pill; hide is truly hidden", () => {
   assert.deepEqual(overlayLayout("Idle"), { width: 230, height: 64, editing: false });
   assert.equal(overlayLayout("Hidden").height, 0);
@@ -211,3 +211,103 @@ test("portable n8n Cloud template has two protected triggers and no credential I
   assert.equal(out.request.model,"openai/gpt-oss-20b");
   assert.equal(typeof out.request.messages[1].content,"string");
 });
+
+test("startup shortcut conflicts open Settings with an actionable error", async () => {
+  const state = { current: "Idle" };
+  let alert = "";
+  const go = (page) => { state.current = page; };
+  const note = (message) => { alert = message; };
+  await bindStartupShortcut(Promise.resolve(), state, go, note);
+  assert.equal(state.current, "Idle");
+  assert.equal(alert, "");
+  await bindStartupShortcut(Promise.reject("already taken"), state, go, note);
+  assert.equal(state.current, "Settings");
+  assert.match(alert, /Choose another.*already taken/);
+});
+
+test("reset discards pending clipboard and screen captures and stops tracks", async (t) => {
+  const stopped = t.mock.fn();
+  const attach = t.mock.fn();
+  const note = t.mock.fn();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      clipboard: { readText: async () => "private text" },
+      mediaDevices: {
+        getDisplayMedia: async () => ({ getTracks: () => [{ stop: stopped }] }),
+      },
+    },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  });
+  const controller = new AbortController();
+  const pending = [false, true].map((screen) =>
+    captureContext(screen, controller.signal, attach, note),
+  );
+  controller.abort();
+  await Promise.all(pending);
+  assert.equal(attach.mock.callCount(), 0);
+  assert.equal(note.mock.callCount(), 0);
+  assert.equal(stopped.mock.callCount(), 1);
+
+  await captureContext(false, new AbortController().signal, attach, note);
+  assert.deepEqual(attach.mock.calls[0].arguments[0], {
+    screen: "", selection: "private text",
+  });
+});
+
+for (const workflow of ["Answer", "OmniAI-Groq-Cloud"])
+  test(workflow + " never substitutes the question for missing search terms", () => {
+    const nodes = load(workflow).nodes;
+    const code = (name) => nodes.find((n) => n.name === name).parameters.jsCode;
+    const prepared = Function("$json", code("Prepare"))({
+      body: { question: "Check the current price for private account 1234" },
+    })[0];
+    const route = Function("$json", "$", code("Route"));
+    const plan = (queries) => route(
+      { choices: [{ message: { content: JSON.stringify({ queries }) } }] },
+      () => ({ first: () => prepared }),
+    );
+    for (const queries of [undefined, [], [" ", null, 42]])
+      assert.throws(() => plan(queries), /public search terms/);
+    assert.equal(plan([" price index "])[0].json.request.query, "price index");
+  });
+
+test("personal search stops before Tavily when the model omits queries", async () => {
+  const calls = [];
+  const send = async (base) => {
+    calls.push(base);
+    return { choices: [{ message: { content: '{"mode":"deep"}' } }] };
+  };
+  await assert.rejects(
+    answer("groq", { question: "Deep research on private account 1234" }, send, new AbortController().signal),
+    /public search terms/,
+  );
+  assert.deepEqual(calls, ["groq"]);
+});
+
+for (const workflow of ["Answer", "OmniAI-Groq-Cloud"])
+  test(workflow + " keeps general follow-ups direct and searches for fresh facts", () => {
+    const nodes = load(workflow).nodes;
+    const prepare = Function("$json", nodes.find(n => n.name === "Prepare").parameters.jsCode);
+    const history = [{ question: "What is a sorted array?", answer: "An ordered list." }];
+    const question = "How does binary search work on it?";
+    const data = prepare({ body: { question, history } })[0].json;
+    const content = data.request.messages[1].content;
+    const input = JSON.parse(typeof content === "string" ? content : content[0].text);
+    assert.equal(input.question, question);
+    assert.deepEqual(input.history, [[history[0].question, history[0].answer]]);
+    assert.equal(data.fresh, false);
+    const route = Function("$json", "$", nodes.find(n => n.name === "Route").parameters.jsCode);
+    const reply = { choices: [{ message: { content: '{"mode":"direct","answer":"Halve the range."}' } }] };
+    const result = route(reply, () => ({ first: () => ({ json: data }) }))[0].json;
+    assert.equal(result.answer, "Halve the range.");
+    assert.equal(result.searches, 0);
+    for (const q of ["What is electric current?", "What are renewable energy sources?"])
+      assert.equal(prepare({ body: { question: q } })[0].json.fresh, false);
+    for (const q of ["Search the web for Python releases", "What changed today?"])
+      assert.equal(prepare({ body: { question: q } })[0].json.fresh, true);
+  });

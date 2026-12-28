@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { motion } from "framer-motion";
 import {
   Mic,
+  Keyboard,
   Settings,
   X,
   AudioLines,
@@ -21,7 +22,7 @@ import {
 import { record } from "./audio";
 import "./style.css";
 import { answer, cloud, n8nCloud, personal, supportsScreen } from "./direct";
-import { overlayLayout, type State } from "./overlay";
+import { bindStartupShortcut, captureContext, overlayLayout, type State } from "./overlay";
 type Turn = {
   question: string;
   answer: string;
@@ -86,6 +87,7 @@ function App() {
   };
   function reset() {
     controller.abort();
+    controller = new AbortController();
     captured.current = { screen: "", selection: "" };
     pending = false;
     stop = undefined;
@@ -146,9 +148,7 @@ function App() {
       if (e.key === "Escape") actions.current.close();
     };
     window.addEventListener("keydown", esc);
-    invoke("bind", { keys: config.keys }).catch((e) =>
-      note("Shortcut unavailable. Choose another. " + e),
-    );
+    void bindStartupShortcut(invoke("bind", { keys: config.keys }), state, go, note);
     return () => {
       events.forEach(async (x) => (await x)());
       window.removeEventListener("keydown", esc);
@@ -170,7 +170,6 @@ function App() {
     captured.current = selected;
     plot([]);
     go("Listening");
-    controller = new AbortController();
     const signal = controller.signal;
     try {
       const end = await record(
@@ -208,6 +207,31 @@ function App() {
       });
       if (signal.aborted) return;
       if (!text) throw Error("No words recognized.");
+      await ask(text, contextData, signal, base);
+    } catch (e) {
+      if (!signal.aborted) fail(e);
+    }
+  }
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (state.current !== "Ready") return;
+    const text = String(new FormData(event.currentTarget).get("question") || "").trim();
+    if (!text) return;
+    if (!configured) {
+      settings();
+      note("Save your connection before asking a question.");
+      return;
+    }
+    reset();
+    void ask(text, attachment, controller.signal, config.base);
+  }
+  async function ask(
+    text: string,
+    contextData: typeof attachment,
+    signal: AbortSignal,
+    base: string,
+  ) {
+    try {
       go("Finding an answer");
       const payload = {
         question: text,
@@ -272,36 +296,8 @@ function App() {
       setSaving(false);
     }
   }
-  async function context(screen: boolean) {
-    try {
-      if (!screen) {
-        const selection = (await navigator.clipboard.readText()).slice(0, 5000);
-        if (!selection) throw Error("Copy a selection first.");
-        attach({ screen: "", selection });
-        return;
-      }
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: false,
-      });
-      try {
-        const video = document.createElement("video");
-        video.srcObject = stream;
-        video.muted = true;
-        await video.play();
-        const c = document.createElement("canvas");
-        c.width = Math.min(1280, video.videoWidth);
-        c.height = (video.videoHeight * c.width) / video.videoWidth;
-        c.getContext("2d")!.drawImage(video, 0, 0, c.width, c.height);
-        attach({ screen: c.toDataURL("image/jpeg", 0.77), selection: "" });
-      } finally {
-        stream.getTracks().forEach((t) => t.stop());
-      }
-    } catch {
-      note(
-        "Capture unavailable or denied. Check permissions or try another WebView.",
-      );
-    }
+  function context(screen: boolean) {
+    return captureContext(screen, controller.signal, attach, note);
   }
   const ready = () => {
     reset();
@@ -310,9 +306,11 @@ function App() {
   if (page === "Idle") {
     return (
       <main className="bubble" aria-label="OmniAI floating assistant">
-        <button className="bubble-ask" onClick={start} aria-label="Ask OmniAI by voice" title={config.keys}>
-          <span className="bubble-mic"><Mic /></span>
-          <span className="bubble-label">OmniAI<small>Ask by voice</small></span>
+        <button className="bubble-mic" onClick={start} aria-label="Ask OmniAI by voice" title={config.keys}>
+          <Mic />
+        </button>
+        <button className="bubble-ask" onClick={ready} aria-label="Type a question">
+          <span className="bubble-label">OmniAI<small>Type a question</small></span>
         </button>
         <button className="bubble-icon" onClick={settings} aria-label="Settings" title="Settings"><Settings /></button>
         <button className="bubble-icon" onClick={hide} aria-label="Hide bubble" title="Hide until shortcut or tray"><EyeOff /></button>
@@ -355,6 +353,7 @@ function App() {
         </button>
       </header>
       <section>
+        {msg && <p role="alert">{msg}</p>}
         {page === "Settings" && (
           <>
             <h1>Voice workspace</h1>
@@ -541,8 +540,22 @@ function App() {
         {page === "Ready" && (
           <>
             <h1>
-              {thread.length ? "Ask a follow-up" : "What’s on your mind?"}
+              {thread.length ? "Ask a follow-up" : "Ask anything"}
             </h1>
+            <form className="flex gap-2 mb-2" onSubmit={submit}>
+              <input
+                key={thread.length}
+                autoFocus
+                name="question"
+                aria-label="Question"
+                placeholder="Type your question"
+                autoComplete="off"
+                maxLength={3000}
+                required
+                pattern=".*\S.*"
+              />
+              <button type="submit" className="primary">Ask</button>
+            </form>
             <p>
               {config.keys} · {config.mode} · 60 s max
             </p>
@@ -618,7 +631,6 @@ function App() {
             </button>
           </>
         )}
-        {msg && <p role="alert">{msg}</p>}
       </section>
       {["Ready", "Answer", "Error"].includes(page) && (
         <footer>
@@ -626,7 +638,9 @@ function App() {
             <Mic />
             {thread.length ? "Follow up" : "Ask by voice"}
           </button>
-          {page !== "Ready" && <button onClick={ready}>Attach context</button>}
+          {page !== "Ready" && (
+            <button onClick={ready}><Keyboard /> Type or attach</button>
+          )}
         </footer>
       )}
     </motion.main>
@@ -637,13 +651,13 @@ function DesktopPreview() {
     <div className="desktop-preview">
       <div className="preview-card">
         <small>DESKTOP APP PREVIEW</small>
-        <h1>Meet OmniAI</h1>
-        <p>A floating AI assistant for your desktop. This browser preview does not record audio, connect to your AI account, or accept secrets.</p>
+        <h1>Ask OmniAI anything</h1>
+        <p>Type or speak a question. Get a direct answer, check sources for current information, and ask follow-ups. This browser preview does not record audio, connect to your AI account, or accept secrets.</p>
         <p>Install the native desktop build, then choose a connection in Settings.</p>
         <a href="https://github.com/Nagarjuna-1322/OmniAI-Desktop/actions">Open desktop builds ↗</a>
         <div className="bubble preview-bubble" aria-label="Illustration of the OmniAI desktop bubble">
           <span className="bubble-mic"><Mic /></span>
-          <span className="bubble-label">OmniAI<small>Ask by voice</small></span>
+          <span className="bubble-label">OmniAI<small>Type a question</small></span>
           <Settings />
         </div>
       </div>

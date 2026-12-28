@@ -163,6 +163,7 @@ i {
   color: #0e302a;
   background: #79efce;
 }
+button.bubble-mic:hover { background: #a1f7df; }
 .bubble-label { font-size: 13px; line-height: 1.15; white-space: nowrap; font-weight: 700; }
 .bubble-label small { display: block; font-weight: 400; font-size: 10px; margin-top: 3px; color: #adcbc5; }
 .bubble-icon { padding: 6px; flex: 0 0 auto; border-radius: 50%; }
