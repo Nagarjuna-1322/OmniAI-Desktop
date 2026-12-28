@@ -173,3 +173,54 @@ button.bubble-mic:hover { background: #a1f7df; }
 .preview-card h1 { font-size: 28px; margin-top: 8px; }
 .preview-card a { color: #79efce; text-decoration: underline; }
 .preview-bubble { margin: 30px auto 0; height: 54px; width: 220px; justify-content: space-between; }
+
+
+/* Keybot's own visual language: graphite, lilac and warm cream. */
+:root { font-family: "Segoe UI", system-ui, sans-serif; color: #f3eff8; }
+main { background: #201f29; border: 1px solid #494353; border-radius: 18px; box-shadow: none; }
+header, footer { border-color: #ffffff12; }
+header { padding: 10px 14px; }
+header small { color: #c5b5d9; }
+section { padding: 20px; }
+p, label { color: #c2bccb; }
+h1 { font-weight: 650; letter-spacing: -0.025em; }
+input:not([type="checkbox"]), select { background: #17161e; border-color: #4a4556; }
+input { accent-color: #d9b7ff; }
+button { color: #e9e2f2; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #e5c8ff; outline-offset: 2px; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.primary { background: #d9b7ff; color: #251235; }
+.primary:hover { background: #e7d1ff; }
+.secondary { border: 1px solid #605469; padding: 10px 16px; }
+.link { color: #e1caff; background: #302b3c; justify-content: space-between; }
+small { color: #d2b8ed; }
+.bubble { background: #24212e; border-color: #62566e; box-shadow: none; }
+.bubble-mic { color: #2a1838; background: #d9b7ff; }
+button.bubble-mic:hover { background: #f0deff; }
+.bubble-label small { color: #bbb1c7; }
+.bubble-icon { color: #d0c6de; }
+.workspace-shell { border-radius: 20px; }
+.workspace-shell section { padding: 24px; }
+.workspace-shell h1 { font-size: 30px; line-height: 1.15; }
+.workspace-shell h2 { font-size: 15px; font-weight: 650; margin: 6px 0 8px; }
+.workspace-shell label { margin-bottom: 14px; }
+.workspace-shell header { padding: 12px 20px; }
+.brand-mark { background: #d9b7ff; color: #2a1838; }
+.brand-mark:hover { background: #ecd9ff; }
+.eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .12em; color: #cbb6e5; }
+.workspace { display: grid; gap: 16px; }
+.workspace-intro { padding: 23px; border: 1px solid #4d435e; border-radius: 17px; background: linear-gradient(125deg, #3e304b, #24212c); }
+.workspace-intro p { max-width: 520px; }
+.workspace-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 15px; }
+.workspace-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.workspace-tile { padding: 18px; border: 1px solid #494353; border-radius: 15px; background: #272530; }
+.workspace-tile > svg { color: #d9b7ff; width: 22px; height: 22px; }
+.workspace-tile button { padding-left: 0; }
+.workspace-tile .link { padding: 10px; }
+kbd { display: inline-block; background: #1c1925; border: 1px solid #685772; padding: 5px 10px; border-radius: 6px; font-size: 12px; margin-bottom: 8px; }
+.gesture-help { padding: 14px 12px 0; }
+.gesture-help p { margin: 5px 0; }
+.recording-panel { display: grid; gap: 8px; }
+.recording-status { color: #e0c8f5; margin: 0; font-size: 12px; }
+i { background: #d9b7ff; }
+@media (max-width: 520px) { .workspace-grid { grid-template-columns: 1fr; } .workspace-shell h1 { font-size: 24px; } }

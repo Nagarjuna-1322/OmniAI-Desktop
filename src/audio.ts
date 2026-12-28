@@ -74,20 +74,25 @@ export async function record(
     last = 0,
     hits = 0;
   const timeout = setTimeout(finish, 60000);
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     clearTimeout(timeout);
     release();
-    void ctx.close();
+    void ctx.close().catch(() => {});
   };
   signal.addEventListener("abort", close, { once: true });
   try {
     await ctx.resume();
+    signal.throwIfAborted();
     const input = ctx.createMediaStreamSource(stream),
       processor = ctx.createScriptProcessor(2048, 1, 1);
     input.connect(processor);
     processor.connect(ctx.destination);
     const perSecond = ctx.sampleRate / 2048;
     processor.onaudioprocess = (e) => {
+      if (signal.aborted || closed) return;
       const c = e.inputBuffer.getChannelData(0).slice();
       const rms = Math.sqrt(c.reduce((a, x) => a + x * x, 0) / c.length);
       frames.push(c);
@@ -114,7 +119,9 @@ export async function record(
       );
     };
   } catch (e) {
+    signal.removeEventListener("abort", close);
     close();
     throw e;
   }
 }
+

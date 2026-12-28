@@ -1,10 +1,20 @@
-# OmniAI Desktop · 0.2.0
+# Keybot Desktop · private preview
 
-OmniAI answers questions by text or voice. Click **Type a question** in the desktop bubble and press Enter to ask, or click the microphone or press **Ctrl + Shift + Space** to speak. Ask follow-ups in the same session. Use **New session** to clear the conversation. OmniAI answers general questions directly and can search the web for current information with linked sources. The panel expands for the answer; the chevron collapses back to the bubble. Choose the left or right bottom corner in Settings. Hide the bubble from its eye icon or tray, and show it again from the tray or use the shortcut. The browser build is an explicitly read-only preview, not a working native assistant. The app runs in the tray and connects directly to an AI provider, Supabase or n8n. You can close your browser after setup. No provider credentials are included.
+Keybot is a native Tauri desktop assistant with a compact edge indicator and an expanded workspace. After connecting a private AI workflow or personal AI provider, ask questions by voice or text. Answers appear on the desktop, including source links for researched questions. The browser page is a read-only introduction, not a native assistant.
 
-**Personal setup** — install the Windows preview or build from source. In Settings choose Groq or OpenAI with a personal key. Enter your provider API key, plus a Tavily key for web research. Save connection checks the AI provider's model listing. No Supabase access token or local n8n server is required in this mode. Provider usage can incur charges. Secrets go in the OS credential vault. Both personal modes share the same Tavily key. Forget each provider key separately. Choose OpenAI for screenshots. A successful connection check cannot verify transcription or model quota.
+- **Hold the shortcut** (default Ctrl + Shift + Space) for longer than a brief tap and release to submit.
+- **Double-tap** to lock voice recording, then tap once more to submit. The first short tap cancels its capture immediately; the second begins locked recording. Brief taps are at most 180 ms; the second press must be within 350 ms of release.
+- Click the microphone for locked recording, or the indicator's text button to type. Press Stop to submit or collapse to cancel.
+- Open the workspace from the indicator's workspace icon or tray. Change shortcut, connection, docking and privacy controls in Settings. Local history is off by default.
+- General questions are answered directly; current or research questions use web evidence. The Supabase direct backend can optionally query independent Tavily and Brave indexes (see below).
 
-**Hosted setup:** New installs select **OmniAI · n8n Cloud (Groq)** by default. See [N8N-CLOUD.md](N8N-CLOUD.md) for the published private connection and [CLOUD.md](CLOUD.md) for the Supabase alternative. Existing saved connections stay unchanged. No local Docker server is needed for either hosted option.
+**Personal setup:** Select Groq or OpenAI and enter your own provider key in the desktop settings, plus a Tavily key if you want web results. Provider usage may incur costs. Keys are stored in the operating system credential vault, not in frontend assets.
+
+**Hosted setup:** New installs default to the private n8n Cloud connection. See [N8N-CLOUD.md](N8N-CLOUD.md) and [CLOUD.md](CLOUD.md) for the existing private endpoints. The legacy endpoint and vault identifiers are preserved so existing users keep their configuration.
+
+**Multi-provider research (Supabase direct backend only):** Set `TAVILY_API_KEY` and optionally `BRAVE_SEARCH_API_KEY` in the deployed Edge Function secrets, with an AI provider configured. Both are server-only and the new backend code must be deployed separately. When both search keys are configured, both indexes receive the bounded public search terms. Partial failures are disclosed; total failure stops synthesis. n8n-delegated and personal modes currently use Tavily alone. Never send provider keys in chat or commit secrets.
+
+**Release status:** Private preview, not a public account system. Public registration/login, scoped user quotas, live service verification, native Windows/macOS testing and signing remain release gates. See [KEYBOT-REBUILD.md](KEYBOT-REBUILD.md).
 
 ## 1. Choose your connection
 
@@ -35,24 +45,25 @@ Check both production URLs. They should end in `/webhook/omniai/listen` and `/we
 
 ## 3. Start the app
 
-1. On x64 Windows 10/11 with WebView2 Runtime, run OmniAI-Setup-x64.exe, then launch OmniAI from Start. This is an unsigned preview build. If your organization requires trusted signatures, build and sign it with your own release process.
+1. On x64 Windows 10/11 with WebView2 Runtime, run the installer produced by the desktop build, then launch Keybot from Start. This is an unsigned preview build. If your organization requires trusted signatures, build and sign it with your own release process.
 2. In Settings choose Custom n8n server and use **http://127.0.0.1:5678/webhook/omniai/** or the HTTPS equivalent provided by your operator. Paste only the **OmniAI Access** value in Access token. Choose a shortcut and save. A blank token reuses the vault entry for that URL.
-3. Click **Ask by voice** once and grant microphone access. Ask “Explain a Python class in two sentences.” In Toggle mode press the shortcut or square to finish. Hold mode records until release. Auto mode stops after about 1.45 seconds of quiet. Recordings stop at 60 seconds. X cancels the display and stops capture. A request already sent may still run and be billed.
+3. Click **Ask by voice** once and grant microphone access. Ask “Explain a Python class in two sentences.” For locked recording, press the shortcut or Stop to finish. For push-to-talk, hold the shortcut and release. Recordings stop at 60 seconds. X cancels the display and stops capture. A request already sent may still run and be billed.
 4. Ask “What changed in Python this week?” to trigger web retrieval. Try “Deep research, compare React and Vue for a student project.” Check the references. Only clicking a reference opens your default browser.
 5. Ask a follow-up with the shortcut. The plus button starts a new session. Dismissing the overlay preserves the session. Use the tray icon for Settings or Quit.
-6. For context, copy selected text yourself, open **Attach context** or the plus view, choose **Copied text** and check its preview. Alternatively select **Screen** and choose a window or display in the system picker. The next question sends one attachment. The app does not monitor the screen. Clipboard and screen APIs depend on the WebView and OS. Avoid passwords, private messages and proprietary files.
+6. The desktop UI does not capture clipboard or screen content. Avoid entering secrets or private data into questions. A previously sent request cannot be recalled.
 
 ## 4. Diagnose problems
 
 - **403** — match X-Omni-Key on both Receive nodes and in the app. Use Save connection to update the endpoint token.
 - **404** — publish both workflows, verify the prefix and avoid the test URL.
 - **500** — inspect node configuration, account quota, model access and JS runner availability. The app never displays raw provider error bodies.
-- **Shortcut unavailable** — change it in Settings or use Ask OmniAI from the tray. Wayland window placement and shortcuts depend on the compositor. Some systems need X11. Linux requires an unlocked Secret Service keychain.
-- **No speech** — check OS microphone permissions and the default device. Use Toggle in noisy rooms. A blocked WebView permission or unavailable screen picker requires a supported runtime.
-- **Delete data** — use Clear in History, start a new session and use Forget token for each endpoint before uninstall. Remove provider credentials separately in n8n. The Windows uninstaller leaves application data intact.
+- **Shortcut unavailable** — change it in Settings or use Ask Keybot from the tray. Wayland window placement and shortcuts depend on the compositor. Some systems need X11. Linux requires an unlocked Secret Service keychain.
+- **No speech** — check OS microphone permissions and the default device. Check that the microphone is ready before releasing the shortcut. A blocked WebView permission requires a supported runtime.
+- **Delete data** — use Clear in History, start a new session and use Disconnect & clear local data or Forget key for each endpoint before uninstall. Remove provider credentials separately in n8n. The Windows uninstaller leaves application data intact.
 
 ## Build from source
 
-Install Node 24, Rust stable and the platform prerequisites at https://v2.tauri.app/start/prerequisites/. Run `npm ci`, `npm test`, then `npm run tauri dev`. Use `npm run tauri build` on each target OS for native packages. A manual GitHub Actions matrix is included. The Windows preview used a Linux MinGW cross-build with `cargo build --release --target x86_64-pc-windows-gnu --features tauri/custom-protocol` in src-tauri after `npm run build`, followed by `makensis windows.nsi` at the project root.
+Install Node 24, Rust stable and the platform prerequisites at https://v2.tauri.app/start/prerequisites/. Run `npm ci`, `npm test`, `npm run test:ui` (mocked native IPC and mic), then `npm run tauri dev`. Use `npm run tauri build` on each target OS for native packages. A manual GitHub Actions matrix is included. The Windows preview used a Linux MinGW cross-build with `cargo build --release --target x86_64-pc-windows-gnu --features tauri/custom-protocol` in src-tauri after `npm run build`, followed by `makensis windows.nsi` at the project root.
 
 See SPEC.md for architecture, limitations and validation.
+

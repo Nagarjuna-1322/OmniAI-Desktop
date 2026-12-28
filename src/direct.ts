@@ -21,6 +21,7 @@ export async function answer(
   send: Send,
   signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
   if (!supportsScreen(base) && body.screen)
     throw Error("Use OpenAI or a vision-enabled connection for screenshots, or attach copied text.");
   if (!personal(base)) return send(base, body);
@@ -52,3 +53,4 @@ export async function answer(
   return cite(await chat(evidence.request), { "Collect evidence": evidence })[0]
     .json;
 }
+

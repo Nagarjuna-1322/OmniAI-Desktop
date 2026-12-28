@@ -1,5 +1,18 @@
 name: Desktop builds
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'supabase/**'
+      - 'workflows/**'
+      - 'tests/**'
+      - 'package*.json'
+      - '.github/workflows/build.yml'
+      - 'index.html'
+      - 'vite.config.ts'
 permissions:
   contents: read
 jobs:
@@ -7,7 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
+        # Windows first for direct pushes; manual runs still cover all platforms.
+        os: ${{ fromJSON(github.event_name == 'push' && '["windows-latest"]' || '["windows-latest","ubuntu-24.04","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -19,8 +33,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libssl-dev patchelf
       - run: npm ci
       - run: npm test
+      - run: npm run test:ui
       - run: npm run tauri build
       - uses: actions/upload-artifact@v4
         with:
-          name: OmniAI-${{ matrix.os }}
+          name: Keybot-${{ matrix.os }}
           path: src-tauri/target/release/bundle/
+

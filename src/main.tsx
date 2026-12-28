@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { motion } from "framer-motion";
 import {
   Mic,
   Keyboard,
@@ -13,28 +12,21 @@ import {
   Plus,
   ArrowUpRight,
   Square,
-  Clipboard,
-  Monitor,
+  LayoutDashboard,
+  ShieldCheck,
   Trash2,
   ChevronDown,
   EyeOff,
 } from "lucide-react";
 import { record } from "./audio";
 import "./style.css";
-import { answer, cloud, n8nCloud, personal, supportsScreen } from "./direct";
-import { bindStartupShortcut, captureContext, overlayLayout, type State } from "./overlay";
-type Turn = {
-  question: string;
-  answer: string;
-  mode: string;
-  tokens: number;
-  searches: number;
-  sources: { title: string; url: string }[];
-};
+import { answer, cloud, n8nCloud, personal } from "./direct";
+import { bindStartupShortcut, overlayLayout, type State } from "./overlay";
+import { initialShortcutState, shortcutTransition } from "./shortcut";
+import { validateTurn, type Turn } from "./turn";
 const initial = {
   base: n8nCloud,
   keys: "Ctrl+Shift+Space",
-  mode: "Toggle",
 
   save: false,
   dock: "Right",
@@ -46,18 +38,18 @@ try {
   const saved = JSON.parse(localStorage.config || "null");
   if (saved && typeof saved.base === "string" && typeof saved.keys === "string") {
     configured = true;
-    config = { ...initial, ...saved };
+    config = { base: saved.base, keys: saved.keys, save: saved.save === true, dock: saved.dock === "Left" ? "Left" : "Right" };
   }
   const turns = JSON.parse(localStorage.turns || "[]");
-  if (Array.isArray(turns)) history = turns;
+  if (config.save && Array.isArray(turns)) history = turns.slice(0, 40).flatMap(t => { try { return [validateTurn(t, t.question)]; } catch { return []; } });
+  else localStorage.removeItem("turns");
 } catch {
   // A damaged local preference must not prevent the assistant from opening.
 }
 let thread: Turn[] = [],
   controller = new AbortController(),
   stop: (() => string) | undefined,
-  pressed = false,
-  pending = false;
+  gesture = initialShortcutState();
 function App() {
   const [page, setPage] = useState<State>(configured ? "Idle" : "Settings"),
     [draft, setDraft] = useState(config),
@@ -67,8 +59,8 @@ function App() {
     [msg, note] = useState(""),
     [turn, show] = useState<Turn>(),
     [levels, plot] = useState<number[]>([]),
-    [attachment, attach] = useState({ screen: "", selection: "" });
-  const captured = useRef(attachment);
+    [locked, setLocked] = useState(false);
+  const savingRef = useRef(false);
   const state = useRef(page),
     actions = useRef({
       start: () => {},
@@ -77,6 +69,9 @@ function App() {
       hide: () => {},
       reveal: () => {},
       settings: () => {},
+      discard: () => {},
+      hotkeyStart: (_locked: boolean) => {},
+      dashboard: () => {},
     });
   const busy = ["Listening", "Transcribing", "Finding an answer"].includes(
     page,
@@ -85,16 +80,15 @@ function App() {
     state.current = p;
     setPage(p);
   };
-  function reset() {
+  function reset(keepGesture = false) {
     controller.abort();
     controller = new AbortController();
-    captured.current = { screen: "", selection: "" };
-    pending = false;
+    if (!keepGesture) gesture = initialShortcutState(gesture.pressed);
+    setLocked(false);
     stop = undefined;
     note("");
     setToken("");
     setSearchKey("");
-    attach({ screen: "", selection: "" });
   }
   function close() {
     reset();
@@ -113,6 +107,14 @@ function App() {
     setDraft(config);
     go("Settings");
   }
+  function discard() {
+    reset(true);
+    go(configured ? "Idle" : "Settings");
+  }
+  function dashboard() {
+    reset();
+    go(configured ? "Dashboard" : "Settings");
+  }
   function fail(e: unknown) {
     reset();
     note(String(e));
@@ -127,19 +129,24 @@ function App() {
   }, [page, turn]);
   useEffect(() => {
     const shortcut = listen<boolean>("shortcut", ({ payload }) => {
-      if (pressed === payload) return;
-      pressed = payload;
-      if (payload) {
-        if (state.current === "Listening") {
-          if (config.mode !== "Hold") actions.current.finish();
-        } else actions.current.start();
-      } else if (config.mode === "Hold" && state.current === "Listening")
-        actions.current.finish();
+      const next = shortcutTransition(gesture, payload, performance.now());
+      gesture = next.state;
+      if (next.action === "finish") actions.current.finish();
+      else if (next.action === "discard") actions.current.discard();
+      else if (next.action === "start" || next.action === "lock") {
+        if (!configured || savingRef.current || ["Listening", "Transcribing", "Finding an answer"].includes(state.current)) {
+          gesture = initialShortcutState(gesture.pressed);
+          if (!configured) actions.current.settings();
+          return;
+        }
+        actions.current.hotkeyStart(next.action === "lock");
+      }
     });
     const events = [
       shortcut,
       listen("ask", () => actions.current.start()),
       listen("settings", () => actions.current.settings()),
+      listen("dashboard", () => actions.current.dashboard()),
       listen("dismiss", () => actions.current.close()),
       listen("hide", () => actions.current.hide()),
       listen("show", () => { if (state.current === "Hidden") actions.current.reveal(); }),
@@ -154,35 +161,39 @@ function App() {
       window.removeEventListener("keydown", esc);
     };
   }, []);
-  async function start() {
+  function start() {
+    if (savingRef.current || ["Listening", "Transcribing", "Finding an answer"].includes(state.current)) return;
+    if (!configured) { settings(); return; }
+    gesture = { ...initialShortcutState(gesture.pressed), recording: true, locked: true };
+    void hotkeyStart(true);
+  }
+  async function hotkeyStart(isLocked: boolean) {
     if (
       ["Listening", "Transcribing", "Finding an answer"].includes(state.current)
     )
       return;
-    if (saving) return;
+    if (savingRef.current) return;
     if (!configured) {
       note("Save your connection before recording.");
       go("Settings");
       return;
     }
-    const selected = attachment;
-    reset();
-    captured.current = selected;
+    reset(true);
+    setLocked(isLocked);
     plot([]);
     go("Listening");
     const signal = controller.signal;
     try {
       const end = await record(
         signal,
-        config.mode === "Auto",
-        (x) => plot((xs) => [...xs.slice(-29), x]),
+        false,
+        (x) => { if (!signal.aborted) plot((xs) => [...xs.slice(-29), x]); },
         () => {
           if (!signal.aborted) finish();
         },
       );
       if (signal.aborted) return;
       stop = end;
-      if (pending) finish();
     } catch (e) {
       if (!signal.aborted) fail(e);
     }
@@ -190,14 +201,14 @@ function App() {
   async function finish() {
     if (state.current !== "Listening") return;
     if (!stop) {
-      pending = true;
+      fail("Microphone was not ready. Allow microphone access and hold the shortcut again.");
       return;
     }
     const signal = controller.signal,
       base = config.base;
     try {
-      const contextData = captured.current;
-      captured.current = { screen: "", selection: "" };
+      gesture = initialShortcutState(gesture.pressed);
+      setLocked(false);
       const audio = stop();
       stop = undefined;
       go("Transcribing");
@@ -206,8 +217,8 @@ function App() {
         audio,
       });
       if (signal.aborted) return;
-      if (!text) throw Error("No words recognized.");
-      await ask(text, contextData, signal, base);
+      if (typeof text !== "string" || !text.trim()) throw Error("No words recognized.");
+      await ask(text.trim().slice(0, 3000), signal, base);
     } catch (e) {
       if (!signal.aborted) fail(e);
     }
@@ -223,11 +234,10 @@ function App() {
       return;
     }
     reset();
-    void ask(text, attachment, controller.signal, config.base);
+    void ask(text, controller.signal, config.base);
   }
   async function ask(
     text: string,
-    contextData: typeof attachment,
     signal: AbortSignal,
     base: string,
   ) {
@@ -238,18 +248,15 @@ function App() {
         history: thread
           .slice(-4)
           .map(({ question, answer }) => ({ question, answer })),
-        ...contextData,
       };
-      const result = (await answer(
+      const result = await answer(
         base,
         payload,
         (target, input) => invoke("request", { base: target, payload: input }),
         signal,
-      )) as Turn;
+      );
       if (signal.aborted) return;
-      if (typeof result.answer !== "string" || !Array.isArray(result.sources))
-        throw Error("Invalid answer from workflow");
-      const t = { ...result, question: text };
+      const t = validateTurn(result, text);
       thread = [...thread.slice(-3), t];
       if (config.save) {
         history = [t, ...history].slice(0, 40);
@@ -261,9 +268,10 @@ function App() {
       if (!signal.aborted) fail(e);
     }
   }
-  actions.current = { start, finish, close, hide, reveal, settings };
+  actions.current = { start, finish, close, hide, reveal, settings, discard, hotkeyStart, dashboard };
   async function save() {
-    if (saving) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     note("");
     try {
@@ -280,6 +288,7 @@ function App() {
         });
       if (state.current !== "Settings") return;
       await invoke("bind", { keys: draft.keys });
+      if (state.current !== "Settings") return;
       if (config.base !== draft.base || !draft.save) {
         history = [];
         localStorage.removeItem("turns");
@@ -293,11 +302,29 @@ function App() {
     } catch (e) {
       note(String(e));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
-  function context(screen: boolean) {
-    return captureContext(screen, controller.signal, attach, note);
+  async function forgetConnection() {
+    if (savingRef.current) return;
+    try {
+      await invoke("credentials", { base: draft.base, token: "", forget: true });
+      setToken("");
+      if (draft.base === config.base) {
+        reset();
+        configured = false;
+        history = [];
+        thread = [];
+        show(undefined);
+        localStorage.removeItem("config");
+        localStorage.removeItem("turns");
+        go("Settings");
+        note("Connection removed and local conversations cleared.");
+      } else {
+        note("Key removed.");
+      }
+    } catch (e) { note(String(e)); }
   }
   const ready = () => {
     reset();
@@ -305,23 +332,24 @@ function App() {
   };
   if (page === "Idle") {
     return (
-      <main className="bubble" aria-label="OmniAI floating assistant">
-        <button className="bubble-mic" onClick={start} aria-label="Ask OmniAI by voice" title={config.keys}>
+      <main className="bubble" aria-label="Keybot floating assistant">
+        <button className="bubble-mic" onClick={start} aria-label="Ask Keybot by voice" title={config.keys}>
           <Mic />
         </button>
         <button className="bubble-ask" onClick={ready} aria-label="Type a question">
-          <span className="bubble-label">OmniAI<small>Type a question</small></span>
+          <span className="bubble-label">Keybot<small>Type a question</small></span>
         </button>
-        <button className="bubble-icon" onClick={settings} aria-label="Settings" title="Settings"><Settings /></button>
+        <button className="bubble-icon" onClick={dashboard} aria-label="Workspace" title="Workspace"><LayoutDashboard /></button>
         <button className="bubble-icon" onClick={hide} aria-label="Hide bubble" title="Hide until shortcut or tray"><EyeOff /></button>
       </main>
     );
   }
   return (
-    <motion.main initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+    <main className={["Dashboard", "Settings", "History"].includes(page) ? "workspace-shell" : "overlay-shell"}>
       <header>
-        <AudioLines color="#72efcc" />
-        <b>OmniAI</b>
+        {!busy && <button className="brand-mark" title="Workspace" aria-label="Open workspace" onClick={dashboard}><LayoutDashboard /></button>}
+        {busy && <AudioLines color="#dbb3ff" />}
+        <b>Keybot</b>
         <small className="mr-auto">{page}</small>
         {!busy && (
           <>
@@ -356,7 +384,9 @@ function App() {
         {msg && <p role="alert">{msg}</p>}
         {page === "Settings" && (
           <>
-            <h1>Voice workspace</h1>
+            <span className="eyebrow">{configured ? "WORKSPACE SETTINGS" : "FIRST-TIME SETUP"}</span>
+            <h1>{configured ? "Make Keybot yours" : "Welcome to Keybot"}</h1>
+            <p>Connect your private AI workflow or personal provider. Public account registration is not enabled in this build.</p>
             <label>
               Connection
               <select
@@ -388,8 +418,8 @@ function App() {
                   note("");
                 }}
               >
-                <option value="n8ncloud">OmniAI · n8n Cloud (Groq)</option>
-                <option value="cloud">OmniAI Cloud · Supabase</option>
+                <option value="n8ncloud">Private n8n workflow (Groq)</option>
+                <option value="cloud">Private Supabase workflow</option>
                 <option value="groq">Groq · personal key</option>
                 <option value="openai">OpenAI · personal key</option>
                 <option value="custom">Custom n8n server</option>
@@ -411,8 +441,7 @@ function App() {
               <p>
                 Uses your published n8n Cloud workflow with Groq and Tavily.
                 Enter the separate X-Omni-Key you set in n8n, not a provider API key.
-                Save stores the connection; test voice to verify it. Screenshots
-                are unavailable in this text-model mode.
+                Save stores the connection; ask a test question to verify the workflow.
               </p>
             )}
             <label>
@@ -447,17 +476,10 @@ function App() {
                   onChange={(e) => setDraft({ ...draft, keys: e.target.value })}
                 />
               </label>
-              <label>
-                Recording
-                <select
-                  value={draft.mode}
-                  onChange={(e) => setDraft({ ...draft, mode: e.target.value })}
-                >
-                  <option>Toggle</option>
-                  <option>Hold</option>
-                  <option>Auto</option>
-                </select>
-              </label>
+              <div className="gesture-help">
+                <b>One shortcut, two ways</b>
+                <p>Hold and release to send. Double-tap to lock, then tap again to send.</p>
+              </div>
             </div>
             <label>
               Bubble position
@@ -476,26 +498,16 @@ function App() {
             </label>
             <p>
               {personal(draft.base)
-                ? "Audio and context go directly to your selected provider."
-                : "Audio and attached context go to the server and its AI providers."}
+                ? "Audio and questions go directly to your selected provider."
+                : "Audio and questions go to the server and its AI providers."}
               Public queries may go to Tavily. Saving a different URL or
               disabling history clears saved answers.
             </p>
             <button className="primary" disabled={saving} onClick={save}>
               {saving ? "Checking…" : "Save connection"}
             </button>
-            <button
-              onClick={() =>
-                invoke("credentials", {
-                  base: draft.base,
-                  token: "",
-                  forget: true,
-                })
-                  .then(() => note("Token removed."))
-                  .catch((e) => note(String(e)))
-              }
-            >
-              Forget key
+            <button disabled={saving} onClick={forgetConnection}>
+              {draft.base === config.base && configured ? "Disconnect & clear local data" : "Forget key"}
             </button>
             {personal(draft.base) && (
               <button
@@ -518,6 +530,8 @@ function App() {
           </>
         )}
         {busy && (
+          <div className="recording-panel">
+            <p className="recording-status" role="status">{page === "Listening" ? (locked ? "Recording locked · tap shortcut or Stop to send" : "Recording · release shortcut to send") : page === "Transcribing" ? "Converting speech to text…" : "Preparing your answer…"}</p>
           <div className="flex items-center justify-between">
             <div className="flex gap-1 items-center h-14">
               {Array.from({ length: 30 }, (_, i) => (
@@ -530,11 +544,12 @@ function App() {
             </div>
             {page === "Listening" ? (
               <button className="primary" title="Send" onClick={finish}>
-                <Square />
+                <Square /> Stop
               </button>
             ) : (
               <button onClick={close}>Cancel</button>
             )}
+          </div>
           </div>
         )}
         {page === "Ready" && (
@@ -556,27 +571,8 @@ function App() {
               />
               <button type="submit" className="primary">Ask</button>
             </form>
-            <p>
-              {config.keys} · {config.mode} · 60 s max
-            </p>
-            <div className="flex gap-2 my-2">
-              <button onClick={() => context(false)}>
-                <Clipboard />
-                Copied text
-              </button>
-              {supportsScreen(config.base) && (
-                <button onClick={() => context(true)}>
-                  <Monitor />
-                  Screen
-                </button>
-              )}
-            </div>
-            {(attachment.screen || attachment.selection) && (
-              <button onClick={ready}>
-                Send once · {attachment.selection.slice(0, 25) || "Screenshot"}{" "}
-                <X />
-              </button>
-            )}
+            <p>{config.keys} · Hold to talk · Double-tap to lock · 60 s max</p>
+            <p>Only the question you type or record is submitted. No screen or clipboard capture.</p>
           </>
         )}
         {page === "Answer" && turn && (
@@ -601,9 +597,40 @@ function App() {
             ))}
           </>
         )}
+        {page === "Dashboard" && (
+          <div className="workspace">
+            <div className="workspace-intro">
+              <span className="eyebrow">YOUR DESKTOP ASSISTANT</span>
+              <h1>Make a little space for answers.</h1>
+              <p>Ask from anywhere. Keybot stays on the edge of your desktop until you need it.</p>
+              <div className="workspace-actions">
+                <button className="primary" onClick={start}><Mic /> Ask by voice</button>
+                <button className="secondary" onClick={ready}><Keyboard /> Type question</button>
+              </div>
+            </div>
+            <div className="workspace-grid">
+              <div className="workspace-tile">
+                <Keyboard /><h2>Global shortcut</h2><kbd>{config.keys}</kbd>
+                <p>Hold to record, release to send. Double-tap to lock and tap once to send.</p>
+                <button onClick={settings}>Change shortcut <ArrowUpRight /></button>
+              </div>
+              <div className="workspace-tile">
+                <ShieldCheck /><h2>Privacy controls</h2>
+                <p>Microphone off until activated. No screen or clipboard capture.</p>
+                <p>Local history {config.save ? "on" : "off"} · Keys in device credential storage.</p>
+                <button onClick={settings}>Manage settings <ArrowUpRight /></button>
+              </div>
+            </div>
+            <div className="workspace-tile recent">
+              <div className="flex justify-between items-center"><h2>Recent questions</h2><button onClick={() => go("History")}><History /> View history</button></div>
+              {history.length ? history.slice(0, 3).map((t, i) => <button key={i} className="link" onClick={() => { thread = [t]; show(t); go("Answer"); }}>{t.question}<ArrowUpRight /></button>) : <p>No saved questions. You can enable local history in Settings.</p>}
+            </div>
+          </div>
+        )}
         {page === "History" && (
           <>
             <h1>Recent answers</h1>
+            <p>Stored on this device only when history is enabled.</p>
             {!history.length && <p>No saved conversations.</p>}
             {history.map((t, i) => (
               <button
@@ -639,11 +666,11 @@ function App() {
             {thread.length ? "Follow up" : "Ask by voice"}
           </button>
           {page !== "Ready" && (
-            <button onClick={ready}><Keyboard /> Type or attach</button>
+            <button onClick={ready}><Keyboard /> Type question</button>
           )}
         </footer>
       )}
-    </motion.main>
+    </main>
   );
 }
 function DesktopPreview() {
@@ -651,13 +678,13 @@ function DesktopPreview() {
     <div className="desktop-preview">
       <div className="preview-card">
         <small>DESKTOP APP PREVIEW</small>
-        <h1>Ask OmniAI anything</h1>
+        <h1>Ask Keybot anything</h1>
         <p>Type or speak a question. Get a direct answer, check sources for current information, and ask follow-ups. This browser preview does not record audio, connect to your AI account, or accept secrets.</p>
         <p>Install the native desktop build, then choose a connection in Settings.</p>
         <a href="https://github.com/Nagarjuna-1322/OmniAI-Desktop/actions">Open desktop builds ↗</a>
-        <div className="bubble preview-bubble" aria-label="Illustration of the OmniAI desktop bubble">
+        <div className="bubble preview-bubble" aria-label="Illustration of the Keybot desktop bubble">
           <span className="bubble-mic"><Mic /></span>
-          <span className="bubble-label">OmniAI<small>Type a question</small></span>
+          <span className="bubble-label">Keybot<small>Type a question</small></span>
           <Settings />
         </div>
       </div>
@@ -665,3 +692,4 @@ function DesktopPreview() {
   );
 }
 createRoot(document.getElementById("root")!).render(isTauri() ? <App /> : <DesktopPreview />);
+

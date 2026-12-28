@@ -27,7 +27,7 @@ fn layout(window: WebviewWindow, width: u32, height: u32, editing: bool, left: b
         let a = m.work_area();
         let scale = m.scale_factor();
         let margin = (16. * scale) as u32;
-        let w = ((width.clamp(220, 406) as f64 * scale) as u32)
+        let w = ((width.clamp(220, 820) as f64 * scale) as u32)
             .min(a.size.width.saturating_sub(2 * margin));
         let h = ((height.clamp(64, 780) as f64 * scale) as u32)
             .min(a.size.height.saturating_sub(2 * margin));
@@ -40,6 +40,7 @@ fn layout(window: WebviewWindow, width: u32, height: u32, editing: bool, left: b
             a.position.y + a.size.height.saturating_sub(h + margin) as i32,
         ));
     }
+    let _ = window.set_always_on_top(width <= 406);
     let _ = window.set_focusable(editing);
     window.show().map_err(err)?;
     if editing {
@@ -240,7 +241,7 @@ async fn request(base: String, audio: Option<String>, payload: Option<Value>) ->
 #[tauri::command]
 fn source(app: tauri::AppHandle, url: String) -> Result<()> {
     let u = Url::parse(&url).map_err(err)?;
-    if u.scheme() != "https" || u.host_str().is_none() {
+    if u.scheme() != "https" || u.host_str().is_none() || !u.username().is_empty() || u.password().is_some() {
         return Err("Invalid source".into());
     }
     app.opener().open_url(u.as_str(), None::<&str>).map_err(err)
@@ -264,8 +265,8 @@ fn main() {
             source
         ])
         .setup(|app| {
-            let open = MenuItem::with_id(app, "open", "Settings", true, None::<&str>)?;
-            let ask = MenuItem::with_id(app, "ask", "Ask OmniAI", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Open Keybot workspace", true, None::<&str>)?;
+            let ask = MenuItem::with_id(app, "ask", "Ask Keybot", true, None::<&str>)?;
             let exit = MenuItem::with_id(app, "exit", "Quit", true, None::<&str>)?;
             let show = MenuItem::with_id(app, "show", "Show bubble", true, None::<&str>)?;
             let hide = MenuItem::with_id(app, "hide", "Hide bubble", true, None::<&str>)?;
@@ -285,7 +286,7 @@ fn main() {
                         let _ = app.emit("hide", ());
                     }
                     _ => {
-                        let _ = app.emit("settings", ());
+                        let _ = app.emit("dashboard", ());
                     }
                 })
                 .build(app)?;
@@ -298,5 +299,6 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("Cannot start OmniAI")
+        .expect("Cannot start Keybot")
 }
+

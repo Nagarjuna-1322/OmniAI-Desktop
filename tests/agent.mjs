@@ -311,3 +311,87 @@ for (const workflow of ["Answer", "OmniAI-Groq-Cloud"])
     for (const q of ["Search the web for Python releases", "What changed today?"])
       assert.equal(prepare({ body: { question: q } })[0].json.fresh, true);
   });
+
+
+import { initialShortcutState, shortcutTransition } from "../src/shortcut.ts";
+import { validateTurn } from "../src/turn.ts";
+function gestureSequence(events) {
+  let state = initialShortcutState();
+  const actions = [];
+  for (const [down, timestamp] of events) {
+    const next = shortcutTransition(state, down, timestamp);
+    state = next.state;
+    actions.push(next.action);
+  }
+  return { state, actions };
+}
+test("hold records on keydown, ignores repeat, submits immediately on release", () => {
+  const { state, actions } = gestureSequence([[true, 0], [true, 20], [false, 800], [false, 900]]);
+  assert.deepEqual(actions, ["start", "none", "finish", "none"]);
+  assert.deepEqual(state, initialShortcutState());
+});
+test("single quick tap stops the mic; no lingering recording while waiting", () => {
+  const { state, actions } = gestureSequence([[true, 0], [false, 90]]);
+  assert.deepEqual(actions, ["start", "discard"]);
+  assert.equal(state.recording, false);
+  assert.equal(state.locked, false);
+});
+test("double tap locks, subsequent tap submits once, repeat and release ignored", () => {
+  const { state, actions } = gestureSequence([[true, 0], [false, 90], [true, 250], [false, 300], [true, 1300], [true, 1330], [false, 1400]]);
+  assert.deepEqual(actions, ["start", "discard", "lock", "none", "finish", "none", "none"]);
+  assert.deepEqual(state, initialShortcutState());
+});
+test("expired tap does not lock; hold after expiry submits", () => {
+  const { actions } = gestureSequence([[true, 0], [false, 70], [true, 500], [false, 1000]]);
+  assert.deepEqual(actions, ["start", "discard", "start", "finish"]);
+});
+test("cancel while physically held suppresses key repeats and release", () => {
+  const state = initialShortcutState(true);
+  assert.equal(shortcutTransition(state, true, 500).action, "none");
+  assert.equal(shortcutTransition(state, false, 600).action, "none");
+});
+test("dashboard is full workspace; indicator stays compact", () => {
+  assert.deepEqual(overlayLayout("Dashboard"), { width: 820, height: 630, editing: true });
+  assert.equal(overlayLayout("Settings").width, 820);
+  assert.equal(overlayLayout("Idle").width, 230);
+});
+test("provider response validation preserves valid citations and rejects malformed sources", () => {
+  const answer = { answer: "Verified [1]", mode: "web", tokens: 10, searches: 1, sources: [{ title: "Reference", url: "https://example.org/ref" }] };
+  assert.equal(validateTurn(answer, "Question").sources[0].url, "https://example.org/ref");
+  for (const url of ["javascript:alert(1)", "http://example.org", "https://user:pass@example.org", "invalid"]) {
+    assert.throws(() => validateTurn({ ...answer, sources: [{ title: "Bad", url }] }, "Question"));
+  }
+  assert.throws(() => validateTurn({ ...answer, sources: [null] }, "Question"));
+});
+
+import { braveResults, searchEvidence } from "../supabase/functions/omniai/research.js";
+test("independent search providers receive only bounded public query requests", async () => {
+  const seen = [];
+  const adapter = name => async request => {
+    seen.push([name, request.query]);
+    return { results: [{ url: "https://example.org/" + name, content: name }] };
+  };
+  const response = await searchEvidence([{ query: "public topic" }, { query: "another angle" }], [adapter("tavily"), adapter("brave")]);
+  assert.equal(response.successful, 4);
+  assert.equal(response.attempted, 4);
+  assert.deepEqual(seen, [["tavily", "public topic"], ["brave", "public topic"], ["tavily", "another angle"], ["brave", "another angle"]]);
+  await assert.rejects(searchEvidence([{ query: "" }], [adapter("unexpected")]));
+});
+test("partial search provider failure preserves evidence; all failures stop synthesis", async () => {
+  const fail = async () => { throw Error("Unavailable"); };
+  const ok = async () => ({ results: [] });
+  const partial = await searchEvidence([{ query: "public" }], [fail, ok]);
+  assert.equal(partial.successful, 1);
+  assert.equal(partial.attempted, 2);
+  await assert.rejects(searchEvidence([{ query: "public" }], [fail, fail]), /All search providers failed/);
+});
+test("Brave search response normalizes excerpts without HTML", () => {
+  assert.deepEqual(braveResults({ web: { results: [{ url: "https://example.org", title: "Example", description: "<b>Evidence</b>" }] } }), { results: [{ url: "https://example.org", title: "Example", content: " Evidence " }] });
+});
+test("cancelled hosted request does not send data", async () => {
+  const control = new AbortController();
+  control.abort();
+  let calls = 0;
+  await assert.rejects(answer(cloud, { question: "private" }, async () => { calls++; }, control.signal));
+  assert.equal(calls, 0);
+});

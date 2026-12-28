@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { cite, collect, prepare, route } from "./nodes.js";
+import { braveResults, searchEvidence } from "./research.js";
 
 const get = (key: string) => Deno.env.get(key)?.trim() || "";
 const reply = (body: unknown, status = 200) =>
@@ -104,25 +105,44 @@ async function ask(body: Record<string, unknown>) {
   const start = prepare({ body })[0].json;
   const plan = route(await chat(start.request), { Prepare: start });
   if (plan[0].json.mode === "direct") return plan[0].json;
-  const search = get("TAVILY_API_KEY");
-  if (!search) throw new Problem(503, "Search provider is missing");
-  const results = await Promise.all(
-    plan.map(async ({ json }) => ({
-      json: await send(
-        "https://api.tavily.com/search",
-        {
-          Authorization: "Bearer " + search,
-          "Content-Type": "application/json",
-        },
-        JSON.stringify("request" in json ? json.request : null),
-        16000,
-      ),
-    })),
+  const tavily = get("TAVILY_API_KEY"), brave = get("BRAVE_SEARCH_API_KEY");
+  if (!tavily && !brave) throw new Problem(503, "Search provider is missing");
+  const adapters = [];
+  if (tavily) adapters.push((request: { query: string }) =>
+    send("https://api.tavily.com/search", {
+      Authorization: "Bearer " + tavily,
+      "Content-Type": "application/json",
+    }, JSON.stringify(request), 16000)
   );
+  if (brave) adapters.push(async (request: { query: string }) => {
+    const url = new URL("https://api.search.brave.com/res/v1/web/search");
+    url.searchParams.set("q", request.query);
+    url.searchParams.set("count", "5");
+    url.searchParams.set("country", "ALL");
+    const res = await fetch(url, {
+      headers: { "X-Subscription-Token": brave, Accept: "application/json" },
+      redirect: "error", signal: AbortSignal.timeout(16000),
+    });
+    if (!res.ok) throw Error("Search unavailable");
+    return braveResults(await res.json());
+  });
+  let search;
+  try {
+    search = await searchEvidence(
+      plan.map(({ json }) => "request" in json ? json.request : null), adapters
+    );
+  } catch {
+    throw new Problem(502, "Search service unavailable");
+  }
   const evidence =
-    collect({}, { Prepare: start, Route: plan[0].json }, results)[0].json;
-  return cite(await chat(evidence.request), { "Collect evidence": evidence })[0]
-    .json;
+    collect({}, { Prepare: start, Route: plan[0].json }, search.results)[0].json;
+  const result = cite(await chat(evidence.request), { "Collect evidence": evidence })[0].json;
+  return {
+    ...result,
+    answer: search.successful < search.attempted
+      ? result.answer + "\n\nSome search requests were unavailable; coverage may be incomplete."
+      : result.answer,
+  };
 }
 async function readInput(req: Request, audio: boolean) {
   const max = audio ? 4050000 : 2500000;
@@ -185,7 +205,7 @@ export async function handler(req: Request) {
       const voice = delegated
         ? !!get("N8N_ACCESS_TOKEN")
         : !!(get("GROQ_API_KEY") || get("OPENAI_API_KEY"));
-      const research = delegated ? voice : !!get("TAVILY_API_KEY");
+      const research = delegated ? voice : !!(get("TAVILY_API_KEY") || get("BRAVE_SEARCH_API_KEY"));
       return reply({
         service: "OmniAI",
         status: "online",
@@ -207,7 +227,7 @@ export async function handler(req: Request) {
         ready: delegated
           ? !!get("N8N_ACCESS_TOKEN")
           : !!(get("GROQ_API_KEY") || get("OPENAI_API_KEY")),
-        search: delegated ? null : !!get("TAVILY_API_KEY"),
+        search: delegated ? null : !!(get("TAVILY_API_KEY") || get("BRAVE_SEARCH_API_KEY")),
       });
     }
     let input;
@@ -253,3 +273,4 @@ export async function handler(req: Request) {
     return reply({ error: "Request failed" }, 502);
   }
 }
+

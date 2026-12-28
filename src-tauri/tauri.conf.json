@@ -1,5 +1,5 @@
 {
-  "productName": "OmniAI",
+  "productName": "Keybot",
   "version": "0.2.0",
   "identifier": "dev.omniai.voice",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "OmniAI",
+        "title": "Keybot",
         "visible": false,
         "transparent": true,
         "decorations": false,
@@ -53,3 +53,4 @@
     ]
   }
 }
+
