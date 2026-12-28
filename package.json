@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
-    "test": "node --test tests/agent.mjs",
+    "test": "node --test tests/agent.mjs tests/store.mjs",
     "test:ui": "npm run build && node tests/ui-smoke.mjs"
   },
   "dependencies": {

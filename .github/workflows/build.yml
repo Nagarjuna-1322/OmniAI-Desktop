@@ -9,6 +9,8 @@ on:
       - 'supabase/**'
       - 'workflows/**'
       - 'tests/**'
+      - 'scripts/**'
+      - '.github/workflows/store.yml'
       - 'package*.json'
       - '.github/workflows/build.yml'
       - 'index.html'
@@ -35,8 +37,17 @@ jobs:
       - run: npm test
       - run: npm run test:ui
       - run: npm run tauri build
+      - if: runner.os == 'Windows'
+        name: Native Windows startup smoke test
+        shell: pwsh
+        run: ./tests/windows-launch.ps1
+      - if: runner.os == 'Windows'
+        name: Validate MSIX packaging (test identity; never distributed)
+        shell: pwsh
+        run: |
+          ./scripts/pack-store.ps1 -IdentityName "Keybot.CIValidation" -Publisher "CN=Keybot CI Validation" -PublisherDisplayName "Keybot CI Validation" -DisplayName "Keybot CI Validation" -Version "1.0.0.0" -OutputPath "$env:RUNNER_TEMP/keybot-validation.msix"
       - uses: actions/upload-artifact@v4
         with:
-          name: Keybot-${{ matrix.os }}
+          name: Keybot-unsigned-preview-${{ matrix.os }}
           path: src-tauri/target/release/bundle/
 

@@ -45,7 +45,7 @@ Check both production URLs. They should end in `/webhook/omniai/listen` and `/we
 
 ## 3. Start the app
 
-1. On x64 Windows 10/11 with WebView2 Runtime, run the installer produced by the desktop build, then launch Keybot from Start. This is an unsigned preview build. If your organization requires trusted signatures, build and sign it with your own release process.
+1. On x64 Windows 10/11 with WebView2 Runtime, run the installer produced by the desktop build, then launch Keybot from Start. This is an **unsigned developer preview**, not suitable for distribution to systems enforcing Smart App Control or organization application control. See [WINDOWS-RELEASE.md](WINDOWS-RELEASE.md) for the Microsoft Store signing path; do not turn off Windows security to install it.
 2. In Settings choose Custom n8n server and use **http://127.0.0.1:5678/webhook/omniai/** or the HTTPS equivalent provided by your operator. Paste only the **OmniAI Access** value in Access token. Choose a shortcut and save. A blank token reuses the vault entry for that URL.
 3. Click **Ask by voice** once and grant microphone access. Ask “Explain a Python class in two sentences.” For locked recording, press the shortcut or Stop to finish. For push-to-talk, hold the shortcut and release. Recordings stop at 60 seconds. X cancels the display and stops capture. A request already sent may still run and be billed.
 4. Ask “What changed in Python this week?” to trigger web retrieval. Try “Deep research, compare React and Vue for a student project.” Check the references. Only clicking a reference opens your default browser.
@@ -67,3 +67,7 @@ Install Node 24, Rust stable and the platform prerequisites at https://v2.tauri.
 
 See SPEC.md for architecture, limitations and validation.
 
+
+## Trusted Windows distribution
+
+The Windows build now checks that the native app starts and that the frontend reaches its native layout command. The separate **Keybot Microsoft Store submission** workflow packages an unsigned MSIX using the exact Partner Center app identity; the Store signs the certified package. The CI validation package is not published. See [WINDOWS-RELEASE.md](WINDOWS-RELEASE.md).

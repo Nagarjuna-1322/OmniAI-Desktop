@@ -14,16 +14,16 @@
       {
         "label": "main",
         "title": "Keybot",
-        "visible": false,
+        "visible": true,
         "transparent": true,
         "decorations": false,
         "shadow": false,
-        "alwaysOnTop": true,
-        "focus": false,
-        "width": 400,
-        "height": 540,
+        "alwaysOnTop": false,
+        "focus": true,
+        "width": 720,
+        "height": 600,
         "resizable": false,
-        "skipTaskbar": true
+        "skipTaskbar": false
       }
     ],
     "security": {
@@ -50,7 +50,15 @@
       "icons/128x128.png",
       "icons/icon.ico",
       "icons/icon.icns"
-    ]
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   }
 }
-

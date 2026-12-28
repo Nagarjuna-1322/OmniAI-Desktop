@@ -23,6 +23,8 @@ fn layout(window: WebviewWindow, width: u32, height: u32, editing: bool, left: b
     if height == 0 {
         return window.hide().map_err(err);
     }
+    // Show the initial window even if monitor geometry cannot be resolved.
+    window.show().map_err(err)?;
     if let Some(m) = window.primary_monitor().map_err(err)? {
         let a = m.work_area();
         let scale = m.scale_factor();
@@ -41,10 +43,22 @@ fn layout(window: WebviewWindow, width: u32, height: u32, editing: bool, left: b
         ));
     }
     let _ = window.set_always_on_top(width <= 406);
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let _ = window.set_skip_taskbar(width <= 406);
     let _ = window.set_focusable(editing);
     window.show().map_err(err)?;
     if editing {
         let _ = window.set_focus();
+    }
+    // CI-only acknowledgment after React reaches native layout successfully.
+    #[cfg(target_os = "windows")]
+    if std::env::args().any(|arg| arg == "--ci-smoke") {
+        if let Some(path) = std::env::var_os("KEYBOT_CI_SMOKE_FILE") {
+            use std::io::Write;
+            if let Ok(mut file) = std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
+                let _ = file.write_all(b"keybot-native-layout-ready");
+            }
+        }
     }
     Ok(())
 }

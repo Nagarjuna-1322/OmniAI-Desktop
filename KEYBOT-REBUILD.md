@@ -16,5 +16,5 @@ Run `npm ci`, `npm test`, `npm run test:ui`, and `npm audit`. Test UI evaluates 
 - Native Windows installer build and manual smoke test with real keyboard, microphone, credential vault and HTTP connection; macOS build deliberately deferred.
 - Public sign-up/login across desktop and website with independent user sessions, secure session refresh and revocation, per-user and global rate limits, abuse protection, and account/data deletion. The current shared-token private connections must not be distributed publicly.
 - Deploy and verify the new search backend using server-side secrets, not desktop configuration or committed .env values.
-- Signed installers, OS permissions review, production privacy/terms policies, accessibility and end-to-end verification on supported devices.
+- Microsoft Store MSIX submission pipeline is prepared; actual Partner Center identity, certification and Store signing remain required. Signed installers, OS permissions review, production privacy/terms policies, accessibility and end-to-end verification on supported devices.
 - Cross-platform packaging and rollback before declaring a production release.
