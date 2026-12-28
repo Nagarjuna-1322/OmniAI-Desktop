@@ -33,3 +33,18 @@ test("Store identity metadata is escaped rather than parsed as XML", () => {
   assert.match(output,/CN=Test &amp; &lt;bad&gt;&quot;/);
   assert.ok(!output.includes("<bad>"));
 });
+
+test("registered Partner Center identity generates the exact Store manifest", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const metadata = JSON.parse(await readFile(new URL("../store-identity.json", import.meta.url), "utf8"));
+  const { DOMParser } = new Window();
+  const document = new DOMParser().parseFromString(storeManifest(metadata), "application/xml");
+  assert.equal(document.querySelector("parsererror"), null);
+  const identity = document.querySelector("Identity");
+  assert.equal(identity.getAttribute("Name"), metadata.identityName);
+  assert.equal(identity.getAttribute("Publisher"), metadata.publisher);
+  assert.equal(identity.getAttribute("Version"), metadata.version);
+  assert.equal(document.querySelector("PublisherDisplayName").textContent, metadata.publisherDisplayName);
+  assert.equal(document.querySelector("Properties DisplayName").textContent, metadata.displayName);
+  assert.equal(document.querySelector("Application").getAttribute("Executable"), "Keybot.exe");
+});
