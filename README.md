@@ -71,3 +71,19 @@ See SPEC.md for architecture, limitations and validation.
 ## Trusted Windows distribution
 
 The Windows build now checks that the native app starts and that the frontend reaches its native layout command. The separate **Keybot Microsoft Store submission** workflow packages an unsigned MSIX using the exact Partner Center app identity; the Store signs the certified package. The CI validation package is not published. See [WINDOWS-RELEASE.md](WINDOWS-RELEASE.md).
+
+
+
+### Interactive offline preview
+
+Run `npm ci` and `npm run preview:offline`, then open
+`Keybot-Interactive-Preview.html` in a modern desktop browser. The Windows CI
+also publishes a separate browser-preview artifact. This shows the actual React
+workspace, floating bubble, questions, answers and keyboard gestures, with
+deterministic example responses and a simulated waveform. Try the capital of
+India or a question about AI research. Ctrl+Shift+Space works while the tab is
+focused, not globally. No account, microphone, OS credential storage, live
+search, AI requests or persistent browser history are used in this preview.
+Settings are memory-only, password fields are absent, and the standalone file
+blocks network connections via Content Security Policy. This is separate from
+the native installer and does not certify Windows compatibility.

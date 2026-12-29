@@ -36,6 +36,15 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:ui
+      - if: runner.os == 'Windows'
+        name: Generate offline interactive browser preview
+        run: node scripts/build-preview.mjs Keybot-Interactive-Preview.html
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Keybot-interactive-browser-preview
+          path: Keybot-Interactive-Preview.html
+          if-no-files-found: error
       - run: npm run tauri build
       - if: runner.os == 'Windows'
         name: Native Windows startup smoke test
@@ -50,4 +59,5 @@ jobs:
         with:
           name: Keybot-unsigned-preview-${{ matrix.os }}
           path: src-tauri/target/release/bundle/
+
 

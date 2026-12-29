@@ -224,3 +224,32 @@ kbd { display: inline-block; background: #1c1925; border: 1px solid #685772; pad
 .recording-status { color: #e0c8f5; margin: 0; font-size: 12px; }
 i { background: #d9b7ff; }
 @media (max-width: 520px) { .workspace-grid { grid-template-columns: 1fr; } .workspace-shell h1 { font-size: 24px; } }
+
+
+/* The browser demo surrounds the unchanged native window components. */
+.demo-mode {
+  background: radial-gradient(ellipse at 80% 80%, #234443 0%, #152429 42%, #0c131c 100%);
+  min-height: 100%;
+}
+.demo-mode body { padding: 0; }
+.demo-mode #root { min-height: 100vh; display: flex; align-items: flex-start; }
+.demo-guide { padding: 36px 28px; max-width: 340px; }
+.demo-guide h1 { font-size: 30px; line-height: 1.2; margin: 14px 0; }
+.demo-guide p { max-width: 300px; }
+.demo-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.demo-window {
+  position: fixed; bottom: 24px; right: 24px; width: min(var(--demo-width, 820px), calc(100vw - 48px));
+  height: min(var(--demo-height, 630px), calc(100vh - 48px));
+  filter: drop-shadow(0 18px 45px #0008);
+}
+.demo-window main { height: 100%; }
+.demo-mode #root[data-dock="left"] .demo-window { left: 24px; right: auto; }
+.demo-mode #root[data-hidden="true"] .demo-window { visibility: hidden; }
+@media(max-width: 1150px) {
+  .demo-guide { max-width: none; padding: 16px 20px; }
+  .demo-guide h1 { font-size: 21px; margin: 6px 0; }
+  .demo-guide p { max-width: 680px; margin-bottom: 6px; }
+  .demo-controls { margin: 8px 0; }
+  .demo-window { bottom: 12px; right: 12px; width: min(var(--demo-width, 820px), calc(100vw - 24px)); height: min(var(--demo-height, 630px), max(220px, calc(100vh - 250px))); }
+  .demo-mode #root[data-dock="left"] .demo-window { left: 12px; }
+}

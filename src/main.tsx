@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { invoke, isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke as nativeInvoke, isTauri } from "@tauri-apps/api/core";
+import { listen as nativeListen } from "@tauri-apps/api/event";
 import {
   Mic,
   Keyboard,
@@ -18,12 +18,22 @@ import {
   ChevronDown,
   EyeOff,
 } from "lucide-react";
-import { record } from "./audio";
+import { record as nativeRecord } from "./audio";
 import "./style.css";
 import { answer, cloud, n8nCloud, personal } from "./direct";
 import { bindStartupShortcut, overlayLayout, type State } from "./overlay";
 import { initialShortcutState, shortcutTransition } from "./shortcut";
 import { validateTurn, type Turn } from "./turn";
+import { demoQuestion, emitPreview, previewInvoke, previewListen, previewRecord, previewStorage } from "./preview";
+const demo = !isTauri();
+const invoke = demo ? previewInvoke : nativeInvoke;
+const listen = demo ? previewListen : nativeListen;
+const record = demo ? previewRecord : nativeRecord;
+const storage = {
+  get: (key: string) => demo ? previewStorage.get(key) : localStorage.getItem(key),
+  set: (key: string, value: string) => demo ? previewStorage.set(key, value) : localStorage.setItem(key, value),
+  remove: (key: string) => demo ? previewStorage.delete(key) : localStorage.removeItem(key),
+};
 const initial = {
   base: n8nCloud,
   keys: "Ctrl+Shift+Space",
@@ -31,18 +41,18 @@ const initial = {
   save: false,
   dock: "Right",
 };
-let configured = false;
+let configured = demo;
 let config = initial;
 let history: Turn[] = [];
 try {
-  const saved = JSON.parse(localStorage.config || "null");
+  const saved = JSON.parse(storage.get("config") || "null");
   if (saved && typeof saved.base === "string" && typeof saved.keys === "string") {
     configured = true;
     config = { base: saved.base, keys: saved.keys, save: saved.save === true, dock: saved.dock === "Left" ? "Left" : "Right" };
   }
-  const turns = JSON.parse(localStorage.turns || "[]");
+  const turns = JSON.parse(storage.get("turns") || "[]");
   if (config.save && Array.isArray(turns)) history = turns.slice(0, 40).flatMap(t => { try { return [validateTurn(t, t.question)]; } catch { return []; } });
-  else localStorage.removeItem("turns");
+  else storage.remove("turns");
 } catch {
   // A damaged local preference must not prevent the assistant from opening.
 }
@@ -51,7 +61,7 @@ let thread: Turn[] = [],
   stop: (() => string) | undefined,
   gesture = initialShortcutState();
 function App() {
-  const [page, setPage] = useState<State>(configured ? "Idle" : "Settings"),
+  const [page, setPage] = useState<State>(demo ? "Dashboard" : configured ? "Idle" : "Settings"),
     [draft, setDraft] = useState(config),
     [token, setToken] = useState(""),
     [searchKey, setSearchKey] = useState(""),
@@ -260,7 +270,7 @@ function App() {
       thread = [...thread.slice(-3), t];
       if (config.save) {
         history = [t, ...history].slice(0, 40);
-        localStorage.turns = JSON.stringify(history);
+        storage.set("turns", JSON.stringify(history));
       }
       show(t);
       go("Answer");
@@ -291,10 +301,10 @@ function App() {
       if (state.current !== "Settings") return;
       if (config.base !== draft.base || !draft.save) {
         history = [];
-        localStorage.removeItem("turns");
+        storage.remove("turns");
       }
       config = draft;
-      localStorage.config = JSON.stringify(config);
+      storage.set("config", JSON.stringify(config));
       configured = true;
       thread = [];
       reset();
@@ -317,8 +327,8 @@ function App() {
         history = [];
         thread = [];
         show(undefined);
-        localStorage.removeItem("config");
-        localStorage.removeItem("turns");
+        storage.remove("config");
+        storage.remove("turns");
         go("Settings");
         note("Connection removed and local conversations cleared.");
       } else {
@@ -386,6 +396,7 @@ function App() {
           <>
             <span className="eyebrow">{configured ? "WORKSPACE SETTINGS" : "FIRST-TIME SETUP"}</span>
             <h1>{configured ? "Make Keybot yours" : "Welcome to Keybot"}</h1>
+            {demo ? <p>Demo preferences only. No account or credentials are collected. Public account registration is not enabled.</p> : <>
             <p>Connect your private AI workflow or personal provider. Public account registration is not enabled in this build.</p>
             <label>
               Connection
@@ -468,11 +479,13 @@ function App() {
                 />
               </label>
             )}
+            </>}
             <div className="grid grid-cols-2 gap-3">
               <label>
                 Shortcut
                 <input
                   value={draft.keys}
+                  disabled={demo}
                   onChange={(e) => setDraft({ ...draft, keys: e.target.value })}
                 />
               </label>
@@ -496,19 +509,19 @@ function App() {
               />{" "}
               Keep 40 answers locally (plain text)
             </label>
-            <p>
+            {demo ? <p>Preferences and answers exist only in memory and reset on reload.</p> : <p>
               {personal(draft.base)
                 ? "Audio and questions go directly to your selected provider."
                 : "Audio and questions go to the server and its AI providers."}
               Public queries may go to Tavily. Saving a different URL or
               disabling history clears saved answers.
-            </p>
+            </p>}
             <button className="primary" disabled={saving} onClick={save}>
-              {saving ? "Checking…" : "Save connection"}
+              {saving ? "Checking…" : demo ? "Save demo preferences" : "Save connection"}
             </button>
-            <button disabled={saving} onClick={forgetConnection}>
+            {!demo && <button disabled={saving} onClick={forgetConnection}>
               {draft.base === config.base && configured ? "Disconnect & clear local data" : "Forget key"}
-            </button>
+            </button>}
             {personal(draft.base) && (
               <button
                 onClick={() =>
@@ -572,13 +585,13 @@ function App() {
               <button type="submit" className="primary">Ask</button>
             </form>
             <p>{config.keys} · Hold to talk · Double-tap to lock · 60 s max</p>
-            <p>Only the question you type or record is submitted. No screen or clipboard capture.</p>
+            <p>{demo ? "Try “What is the capital of India?” or “How does AI research work?” No text leaves this preview." : "Only the question you type or record is submitted. No screen or clipboard capture."}</p>
           </>
         )}
         {page === "Answer" && turn && (
           <>
             <small>
-              {turn.mode} · {turn.tokens} tokens · {turn.searches} searches
+              {demo ? "Example · " : ""}{turn.mode} · {turn.tokens} tokens · {turn.searches} searches
             </small>
             <h1>{turn.question}</h1>
             <article>{turn.answer}</article>
@@ -617,7 +630,7 @@ function App() {
               <div className="workspace-tile">
                 <ShieldCheck /><h2>Privacy controls</h2>
                 <p>Microphone off until activated. No screen or clipboard capture.</p>
-                <p>Local history {config.save ? "on" : "off"} · Keys in device credential storage.</p>
+                <p>Local history {config.save ? "on" : "off"} · {demo ? "Demo memory only" : "Keys in device credential storage"}.</p>
                 <button onClick={settings}>Manage settings <ArrowUpRight /></button>
               </div>
             </div>
@@ -630,7 +643,7 @@ function App() {
         {page === "History" && (
           <>
             <h1>Recent answers</h1>
-            <p>Stored on this device only when history is enabled.</p>
+            <p>{demo ? "Demo history resets on reload." : "Stored on this device only when history is enabled."}</p>
             {!history.length && <p>No saved conversations.</p>}
             {history.map((t, i) => (
               <button
@@ -649,7 +662,7 @@ function App() {
               onClick={() => {
                 history = [];
                 thread = [];
-                localStorage.removeItem("turns");
+                storage.remove("turns");
                 ready();
               }}
             >
@@ -674,22 +687,39 @@ function App() {
   );
 }
 function DesktopPreview() {
-  return (
-    <div className="desktop-preview">
-      <div className="preview-card">
-        <small>DESKTOP APP PREVIEW</small>
-        <h1>Ask Keybot anything</h1>
-        <p>Type or speak a question. Get a direct answer, check sources for current information, and ask follow-ups. This browser preview does not record audio, connect to your AI account, or accept secrets.</p>
-        <p>Install the native desktop build, then choose a connection in Settings.</p>
-        <a href="https://github.com/Nagarjuna-1322/OmniAI-Desktop/actions">Open desktop builds ↗</a>
-        <div className="bubble preview-bubble" aria-label="Illustration of the Keybot desktop bubble">
-          <span className="bubble-mic"><Mic /></span>
-          <span className="bubble-label">Keybot<small>Type a question</small></span>
-          <Settings />
-        </div>
+  useEffect(() => {
+    const combo = (e: KeyboardEvent) => e.code === "Space" && e.ctrlKey && e.shiftKey;
+    let held = false;
+    const down = (e: KeyboardEvent) => {
+      if (combo(e)) { e.preventDefault(); if (!held && !e.repeat) { held = true; emitPreview("shortcut", true); } }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (held && ["Space", "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight"].includes(e.code)) {
+        e.preventDefault(); held = false; emitPreview("shortcut", false);
+      }
+    };
+    const blur = () => { if (held) { held = false; emitPreview("dismiss"); emitPreview("shortcut", false); } };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", blur);
+    };
+  }, []);
+  return <>
+    <aside className="demo-guide" aria-label="Preview controls">
+      <span className="eyebrow">KEYBOT / INTERACTIVE DEMO</span>
+      <h1>Your desktop, with Keybot.</h1>
+      <p>Same desktop interface, simulated AI and microphone. No real recording, account, network requests or saved secrets.</p>
+      <div className="demo-controls">
+        <button className="secondary" onClick={() => emitPreview("dashboard")}>Open workspace</button>
+        <button className="secondary" onClick={() => emitPreview("dismiss")}>Show floating bubble</button>
       </div>
-    </div>
-  );
+      <p>Try the mic button, then Stop. Sample speech: “{demoQuestion}”</p>
+      <p><kbd>Ctrl + Shift + Space</kbd> · Hold and release, or double tap and tap again. Works only in this browser tab.</p>
+    </aside>
+    <div className="demo-window"><App /></div>
+  </>;
 }
-createRoot(document.getElementById("root")!).render(isTauri() ? <App /> : <DesktopPreview />);
-
+document.documentElement.classList.toggle("demo-mode", demo);
+createRoot(document.getElementById("root")!).render(demo ? <DesktopPreview /> : <App />);
